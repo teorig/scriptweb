@@ -2,7 +2,7 @@
 <html lang="el" class="dark"><head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ScriptWeb — Screenplay Editor</title>
+    <title>Σενάριο Pro — Επεξεργαστής Σεναρίου (Fade In Style)</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -599,7 +599,7 @@
             <div id="print-title-page" class="print-title-page enabled">
                 <h1 id="print-title" style="font-size: 24pt; font-weight: bold; text-transform: uppercase; text-decoration: underline; margin-bottom: 18px;"></h1>
                 <p id="print-subtitle" style="font-size: 13pt; margin-bottom: 28px;"></p>
-                <p style="font-size: 12pt; margin-bottom: 10px;">Σενάριο</p>
+                <p id="print-credit" style="font-size: 12pt; margin-bottom: 10px;">Σενάριο</p>
                 <p id="print-author" style="font-size: 13pt; font-weight: bold;"></p>
                 <div id="print-contact" class="print-contact"></div>
             </div>
@@ -610,7 +610,7 @@
                 <div id="cover-preview-page" class="cover-preview-page screenplay-font bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-2xl rounded-sm border border-slate-300/60 dark:border-zinc-800 no-print">
                     <h1 id="cover-title" style="font-size: 24pt; font-weight: bold; text-transform: uppercase; text-decoration: underline; margin-bottom: 18px;"></h1>
                     <p id="cover-subtitle" style="font-size: 13pt; margin-bottom: 28px;"></p>
-                    <p style="font-size: 12pt; margin-bottom: 10px;">Σενάριο</p>
+                    <p id="cover-credit" style="font-size: 12pt; margin-bottom: 10px;">Σενάριο</p>
                     <p id="cover-author" style="font-size: 13pt; font-weight: bold;"></p>
                     <div id="cover-contact" class="cover-contact"></div>
                 </div>
@@ -1013,10 +1013,19 @@
             const cover = document.getElementById('cover-preview-page');
             const include = !!(p && p.includeTitlePage !== false);
             cover.classList.toggle('enabled', include);
-            document.getElementById('cover-title').textContent = p?.title || '';
-            document.getElementById('cover-subtitle').textContent = p?.subtitle || '';
-            document.getElementById('cover-author').textContent = p?.author || '';
-            document.getElementById('cover-contact').textContent = p?.contact || '';
+            const tEl = document.getElementById('cover-title');
+            const sEl = document.getElementById('cover-subtitle');
+            const cEl = document.getElementById('cover-credit');
+            const aEl = document.getElementById('cover-author');
+            const kEl = document.getElementById('cover-contact');
+            tEl.textContent = p?.title || '';
+            sEl.textContent = p?.subtitle || '';
+            sEl.style.display = p?.subtitle ? '' : 'none';
+            if (cEl) cEl.textContent = p?.credit || 'Σενάριο';
+            aEl.textContent = p?.author || '';
+            aEl.style.display = p?.author ? '' : 'none';
+            kEl.textContent = p?.contact || '';
+            kEl.style.display = p?.contact ? '' : 'none';
             const cb = document.getElementById('cover-checkbox');
             if (cb) cb.checked = include;
             updateTabTitles();
@@ -1718,32 +1727,200 @@
             const tp = document.getElementById('print-title-page');
             if (p.includeTitlePage !== false) {
                 tp.classList.add('enabled');
-                document.getElementById('print-title').textContent = p.title || '';
-                document.getElementById('print-subtitle').textContent = p.subtitle || '';
-                document.getElementById('print-author').textContent = p.author || '';
-                document.getElementById('print-contact').textContent = p.contact || '';
+                const ptEl = document.getElementById('print-title');
+                const psEl = document.getElementById('print-subtitle');
+                const pcEl = document.getElementById('print-credit');
+                const paEl = document.getElementById('print-author');
+                const pkEl = document.getElementById('print-contact');
+                ptEl.textContent = p.title || '';
+                psEl.textContent = p.subtitle || '';
+                psEl.style.display = p.subtitle ? '' : 'none';
+                if (pcEl) pcEl.textContent = p.credit || 'Σενάριο';
+                paEl.textContent = p.author || '';
+                paEl.style.display = p.author ? '' : 'none';
+                pkEl.textContent = p.contact || '';
+                pkEl.style.display = p.contact ? '' : 'none';
             } else tp.classList.remove('enabled');
+        }
+
+
+        function parseFountainText(text, fileNameStr) {
+            const rawLines = String(text || '').split(/\r?\n/);
+            let title = '', subtitle = '', credit = 'Σενάριο', author = '', contact = '';
+            let inHeader = true;
+            let lastHeaderKey = '';
+            const parsed = [];
+            let lastType = 'action';
+            let inDialogueBlock = false;
+            let prevBlank = true;
+
+            const isCharacterLine = (line, nextLine) => {
+                if (!line || line.length > 48) return false;
+                if (/^@/.test(line)) return true;
+                if (/[.!?…]$/.test(line)) return false;
+                // Αφαίρεση επεκτάσεων τύπου (V.O.), (O.S.), (Φ.Ε.), (Ε.Π.), (CONT'D)
+                const stripped = line.replace(/\s*\([^)]*\)\s*$/g, '').trim();
+                if (!stripped) return false;
+                const upStripped = stripped.toLocaleUpperCase('el-GR');
+                const hasLetters = /[A-ZΑ-ΩΆΈΉΊΌΎΏ]/i.test(stripped);
+                const nextTrimmed = (nextLine || '').trim();
+                return stripped === upStripped && hasLetters && nextTrimmed !== '';
+            };
+
+            for (let i = 0; i < rawLines.length; i++) {
+                const raw = rawLines[i];
+                const trimmed = raw.trim();
+
+                if (inHeader) {
+                    if (!trimmed) {
+                        inHeader = false;
+                        prevBlank = true;
+                        inDialogueBlock = false;
+                        continue;
+                    }
+                    const kv = trimmed.match(/^(title|credit|author|authors|draft date|date|contact|copyright|notes?)\s*:\s*(.*)$/i);
+                    if (kv) {
+                        const key = kv[1].toLowerCase();
+                        const val = kv[2].trim();
+                        lastHeaderKey = key;
+                        if (key === 'title') title = val;
+                        else if (key === 'credit') credit = val || 'Σενάριο';
+                        else if (key === 'author' || key === 'authors') author = author ? `${author}\n${val}` : val;
+                        else if (key === 'draft date' || key === 'date') subtitle = val;
+                        else if (key === 'contact') contact = contact ? `${contact}\n${val}` : val;
+                        continue;
+                    }
+                    if (lastHeaderKey && /^(\s+|\t)/.test(raw)) {
+                        if (lastHeaderKey === 'author' || lastHeaderKey === 'authors') author = author ? `${author}\n${trimmed}` : trimmed;
+                        else if (lastHeaderKey === 'contact') contact = contact ? `${contact}\n${trimmed}` : trimmed;
+                        else if (lastHeaderKey === 'title') title = title ? `${title} ${trimmed}` : trimmed;
+                        else if (lastHeaderKey === 'draft date' || lastHeaderKey === 'date') subtitle = subtitle ? `${subtitle} ${trimmed}` : trimmed;
+                        continue;
+                    }
+                    if (/^(draft|contact|copyright|author|title|credit)\s+information$/i.test(trimmed)) {
+                        continue;
+                    }
+                    inHeader = false;
+                }
+
+                if (!trimmed) {
+                    prevBlank = true;
+                    inDialogueBlock = false;
+                    lastType = 'action';
+                    continue;
+                }
+
+                const isDualRight = /^(.+?)\s*\^\s*$/.test(trimmed);
+                const cleanLine = (isDualRight ? trimmed.replace(/\s*\^\s*$/, '').trim() : trimmed).replace(/^@/, '');
+                const upLine = cleanLine.toLocaleUpperCase('el-GR');
+                const normUp = normalizeGreek(upLine);
+                const nextLine = i + 1 < rawLines.length ? rawLines[i + 1] : '';
+
+                if (cleanLine.startsWith('[[') && cleanLine.endsWith(']]')) {
+                    parsed.push({ type: 'note', text: cleanLine.slice(2, -2).trim() });
+                    prevBlank = false;
+                    inDialogueBlock = false;
+                    lastType = 'note';
+                } else if (/^#{1,3}\s+/.test(cleanLine)) {
+                    parsed.push({ type: 'act', text: cleanLine.replace(/^#+\s*/, '').trim() });
+                    prevBlank = false;
+                    inDialogueBlock = false;
+                    lastType = 'act';
+                } else if (cleanLine.startsWith('>') && cleanLine.endsWith('<')) {
+                    parsed.push({ type: 'centered', text: cleanLine.slice(1, -1).trim() });
+                    prevBlank = false;
+                    inDialogueBlock = false;
+                    lastType = 'centered';
+                } else if (cleanLine.startsWith('>')) {
+                    parsed.push({ type: 'transition', text: cleanLine.replace(/^>\s*/, '').trim() });
+                    prevBlank = false;
+                    inDialogueBlock = false;
+                    lastType = 'transition';
+                } else if (/^\./.test(cleanLine) && cleanLine.length > 1 && !/^\.\./.test(cleanLine)) {
+                    parsed.push({ type: 'scene', text: cleanLine.slice(1).trim() });
+                    prevBlank = false;
+                    inDialogueBlock = false;
+                    lastType = 'scene';
+                } else if (/^(ΕΣ\.|ΕΞ\.|ΕΣ\.\/ΕΞ\.|ΕΣ\/ΕΞ|INT\.|EXT\.|INT\.\/EXT\.|I\/E\.)/.test(normUp)) {
+                    parsed.push({ type: 'scene', text: cleanLine });
+                    prevBlank = false;
+                    inDialogueBlock = false;
+                    lastType = 'scene';
+                } else if (prevBlank && isCharacterLine(trimmed, nextLine)) {
+                    parsed.push({ type: 'character', text: cleanLine });
+                    prevBlank = false;
+                    inDialogueBlock = true;
+                    lastType = 'character';
+                } else if (inDialogueBlock && cleanLine.startsWith('(') && cleanLine.endsWith(')')) {
+                    parsed.push({ type: 'parenthetical', text: cleanLine });
+                    prevBlank = false;
+                    lastType = 'parenthetical';
+                } else if (inDialogueBlock && (lastType === 'character' || lastType === 'parenthetical' || lastType === 'dialogue')) {
+                    // Στο Fountain, διαδοχικές γραμμές χωρίς κενή γραμμή μέσα σε διάλογο είναι διάλογος
+                    if (prevBlank) {
+                        parsed.push({ type: 'action', text: cleanLine });
+                        inDialogueBlock = false;
+                        lastType = 'action';
+                    } else {
+                        parsed.push({ type: 'dialogue', text: cleanLine });
+                        lastType = 'dialogue';
+                    }
+                    prevBlank = false;
+                } else {
+                    parsed.push({ type: 'action', text: cleanLine });
+                    prevBlank = false;
+                    inDialogueBlock = false;
+                    lastType = 'action';
+                }
+            }
+
+            const fallbackTitle = (fileNameStr || 'senario').replace(/\.(fountain|txt)$/i, '');
+            return {
+                id: 'proj_' + Date.now(),
+                fileName: fileNameStr || 'senario.fountain',
+                title: (title || fallbackTitle || 'ΧΩΡΙΣ ΤΙΤΛΟ').replace(/[<>]/g, ''),
+                subtitle,
+                credit,
+                author,
+                contact,
+                includeTitlePage: !!(title || subtitle || author || contact),
+                updatedAt: Date.now(),
+                blocks: parsed.length ? parsed : [{ type: 'action', text: '' }]
+            };
+        }
+
+        async function openFountainFile(fileOrHandle) {
+            try {
+                const isHandle = fileOrHandle && typeof fileOrHandle.getFile === 'function';
+                const file = isHandle ? await fileOrHandle.getFile() : fileOrHandle;
+                const text = await file.text();
+                const np = parseFountainText(text, file.name);
+                np.savedSig = typeof sig === 'function' ? sig(np) : undefined;
+                if (isHandle && typeof handles !== 'undefined') handles[np.id] = fileOrHandle;
+                if (typeof recordRecentFile === 'function') await recordRecentFile(np, isHandle ? fileOrHandle : null);
+                if (typeof flush === 'function') flush();
+                const dupIdx = projects.findIndex(q => q.fileName && q.fileName.toLowerCase() === np.fileName.toLowerCase());
+                if (dupIdx !== -1) {
+                    np.id = projects[dupIdx].id;
+                    projects[dupIdx] = np;
+                } else {
+                    projects.unshift(np);
+                }
+                activeProjectId = np.id;
+                saveProjectsNow();
+                renderActiveProject();
+                showToast(`Άνοιξε: ${file.name}`);
+            } catch {
+                showToast('Το αρχείο .fountain δεν μπόρεσε να ανοίξει.');
+            }
         }
 
         document.getElementById('import-file-input').addEventListener('change', (e) => {
             const file = e.target.files[0]; if (!file) return;
             const reader = new FileReader();
-            reader.onload = (ev) => {
-                const lines = ev.target.result.split(/\r?\n/), parsed = []; let lastType = 'action';
-                lines.forEach(raw => {
-                    const line = raw.trim(); if (!line || line.startsWith('Title:') || line.startsWith('Author:')) return;
-                    const up = line.toLocaleUpperCase('el-GR'), norm = normalizeGreek(up);
-                    if (line.startsWith('[[') && line.endsWith(']]')) parsed.push({ type: 'note', text: line.slice(2, -2) });
-                    else if (line.startsWith('#')) { parsed.push({ type: 'act', text: line.replace(/^#+\s*/, '') }); lastType = 'act'; }
-                    else if (line.startsWith('>') && line.endsWith('<')) { parsed.push({ type: 'centered', text: line.slice(1, -1).trim() }); lastType = 'centered'; }
-                    else if (/^(ΕΣ\.|ΕΞ\.|INT\.|EXT\.)/.test(norm)) { parsed.push({ type: 'scene', text: line }); lastType = 'scene'; }
-                    else if (line.startsWith('>')) { parsed.push({ type: 'transition', text: line.replace(/^>\s*/, '') }); lastType = 'transition'; }
-                    else if (line.startsWith('(') && line.endsWith(')')) { parsed.push({ type: 'parenthetical', text: line }); lastType = 'parenthetical'; }
-                    else if (line === up && line.length < 36 && !/[.,;!?]$/.test(line)) { parsed.push({ type: 'character', text: line }); lastType = 'character'; }
-                    else if (lastType === 'character' || lastType === 'parenthetical') { parsed.push({ type: 'dialogue', text: line }); lastType = 'dialogue'; }
-                    else { parsed.push({ type: 'action', text: line }); lastType = 'action'; }
-                });
-                const np = { id: 'proj_' + Date.now(), title: file.name.replace(/\.(fountain|txt)$/i, ''), subtitle: '', author: '', contact: '', includeTitlePage: true, updatedAt: Date.now(), blocks: parsed.length ? parsed : [{ type: 'action', text: '' }] };
+            reader.onload = async (ev) => {
+                const np = parseFountainText(ev.target.result, file.name);
+                if (typeof recordRecentFile === 'function') await recordRecentFile(np, null);
                 projects.unshift(np); activeProjectId = np.id; saveProjectsNow(); renderActiveProject(); showToast(`Εισάχθηκε: ${file.name}`);
             };
             reader.readAsText(file, 'UTF-8'); e.target.value = '';
@@ -1932,9 +2109,14 @@ async function openFileDialog() {
         try {
             const [h] = await window.showOpenFilePicker({
                 multiple: false,
-                types: [{ description: 'Σενάριο (.senario)', accept: { 'application/json': ['.senario', '.json'] } }]
+                types: [{ description: 'Σενάριο (.senario, .fountain, .txt)', accept: { 'application/json': ['.senario', '.json'], 'text/plain': ['.fountain', '.txt'] } }]
             });
-            if (h) { await openSenarioFile(h); return; }
+            if (h) {
+                const n = h.name || '';
+                if (/\.(fountain|txt)$/i.test(n)) await openFountainFile(h);
+                else await openSenarioFile(h);
+                return;
+            }
         } catch (err) {
             if (err && err.name === 'AbortError') return;
         }
@@ -1958,10 +2140,10 @@ window.addEventListener('dragover', e => {
     if (Array.from(e.dataTransfer?.types || []).includes('Files')) e.preventDefault();
 });
 window.addEventListener('drop', async e => {
-    const file = Array.from(e.dataTransfer?.files || []).find(f => /\.senario$/i.test(f.name));
+    const file = Array.from(e.dataTransfer?.files || []).find(f => /\.(senario|fountain|txt)$/i.test(f.name));
     if (!file) return;
     e.preventDefault();
-    await openSenarioFile(file);
+    if (/\.(fountain|txt)$/i.test(file.name)) await openFountainFile(file); else await openSenarioFile(file);
 });
 
 /* Word (.docx) */
@@ -2308,6 +2490,7 @@ fileDropdown.className = 'hidden absolute left-0 mt-1.5 w-60 bg-white dark:bg-zi
 [
     ['Νέο σενάριο', newBlank],
     ['Άνοιγμα (.senario)', openFileDialog],
+    ['Άνοιγμα / Εισαγωγή (.fountain / .txt)', () => document.getElementById('import-file-input').click()],
     ['Αποθήκευση (Ctrl+S)', () => saveFile(false)],
     ['Αποθήκευση ως... (Ctrl+Shift+S)', () => saveFile(true)],
     ['Άνοιγμα από Google Drive', openFromGoogleDrive],
@@ -2530,7 +2713,7 @@ function renderRecentFiles() {
                     let perm = await h.requestPermission({ mode: 'readwrite' });
                     if (perm !== 'granted') perm = await h.requestPermission({ mode: 'read' });
                     if (perm === 'granted') {
-                        await openSenarioFile(h);
+                        const rn = h.name || item.name || ''; if (/\.(fountain|txt)$/i.test(rn)) await openFountainFile(h); else await openSenarioFile(h);
                         return;
                     }
                 } catch {}
