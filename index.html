@@ -130,6 +130,13 @@
             width: 100%;
         }
         .el-scene:first-child { margin-top: 0; }
+        .el-scene.scene-numbered[data-scene-num]::before {
+            content: attr(data-scene-num) ". ";
+            opacity: 0.75;
+            font-weight: 700;
+            user-select: none;
+            pointer-events: none;
+        }
 
         /* Action (Δράση) */
         .el-action {
@@ -1028,6 +1035,8 @@
             kEl.style.display = p?.contact ? '' : 'none';
             const cb = document.getElementById('cover-checkbox');
             if (cb) cb.checked = include;
+            const scb = document.getElementById('scene-numbers-checkbox');
+            if (scb) scb.checked = !!(p && p.showSceneNumbers);
             updateTabTitles();
         }
 
@@ -1039,13 +1048,29 @@
             document.title = `${dirty ? '*' : ''}${base} — Σενάριο Pro`;
         }
 
+
+        function hasSceneNumbers(p) {
+            const proj = p || projects.find(x => x.id === activeProjectId);
+            return !!(proj && proj.showSceneNumbers);
+        }
+        function stripLeadingSceneNumber(text) {
+            return String(text || '').replace(/^\s*\d+[A-ZΑ-Ω]?\s*[.)\-–—:]\s*/i, '').trim();
+        }
+
         function refreshAllContinuationsAndStats() {
             const blocks = getAllBlocks();
             const lbl = LABELS[settings.lang];
 
             let lastSpeakerNorm = null;
+            const numEnabled = hasSceneNumbers();
             blocks.forEach(b => {
                 const type = b.dataset.type;
+                if (type !== 'scene') {
+                    b.classList.remove('scene-numbered');
+                    delete b.dataset.sceneNum;
+                } else {
+                    b.classList.toggle('scene-numbered', numEnabled);
+                }
                 if (type === 'scene' || type === 'act' || type === 'transition') lastSpeakerNorm = null;
                 else if (type === 'character') {
                     const raw = b.textContent.trim();
@@ -1094,6 +1119,8 @@
                     scenesList.appendChild(btn);
                 } else if (type === 'scene') {
                     sceneCount++;
+                    b.dataset.sceneNum = String(sceneCount);
+                    b.classList.toggle('scene-numbered', hasSceneNumbers());
                     const title = t.toLocaleUpperCase('el-GR') || '(Χωρίς τίτλο)';
                     if (!filter || normalizeGreek(title).includes(filter)) {
                         const btn = document.createElement('button');
@@ -1537,10 +1564,14 @@
             p.author = document.getElementById('tp-author').value.trim();
             p.contact = document.getElementById('tp-contact').value;
             p.includeTitlePage = document.getElementById('tp-include').checked;
-            document.getElementById('current-project-title').textContent = p.title;
+            p.blocks = serializeBlocks();
+            p.updatedAt = Date.now();
+            const _cpt = document.getElementById('current-project-title');
+            if (_cpt) _cpt.textContent = p.title;
             saveProjectsNow(); renderProjectDropdown(); syncCoverPreview();
             if (typeof window.__renderTabs === 'function') window.__renderTabs();
             tpModal.classList.add('hidden');
+            showToast('Αποθηκεύτηκαν τα στοιχεία του εξωφύλλου.');
         });
 
         const findBar = document.getElementById('find-bar'), findInput = document.getElementById('find-input'), replaceInput = document.getElementById('replace-input');
@@ -1588,21 +1619,114 @@
 
         function exportFountain() {
             const p = projects.find(x => x.id === activeProjectId); if (!p) return;
-            let out = p.includeTitlePage !== false
-                ? `Title: ${p.title || ''}\nCredit: Σενάριο\nAuthor: ${p.author || ''}\nDraft date: ${p.subtitle || ''}\nContact: ${(p.contact || '').replace(/\n/g, ' / ')}\n\n`
-                : `Title: ${p.title}\nAuthor: ${p.author || ''}\n\n`;
-            serializeBlocks().forEach(b => {
-                if (b.type === 'dual') { out += `\n${b.leftChar.toLocaleUpperCase('el-GR')}\n${b.leftParen ? b.leftParen + '\n' : ''}${b.leftText}\n\n${b.rightChar.toLocaleUpperCase('el-GR')} ^\n${b.rightParen ? b.rightParen + '\n' : ''}${b.rightText}\n\n`; return; }
-                const t = (b.text || '').trim(); if (!t) return;
-                if (b.type === 'scene') out += `\n${t.toLocaleUpperCase('el-GR')}\n\n`;
-                else if (b.type === 'character') out += `\n${t.toLocaleUpperCase('el-GR')}\n`;
-                else if (b.type === 'parenthetical' || b.type === 'dialogue') out += `${t}\n`;
-                else if (b.type === 'transition') out += `\n> ${t.toLocaleUpperCase('el-GR')}\n\n`;
-                else if (b.type === 'centered') out += `\n> ${t} <\n\n`;
-                else if (b.type === 'act') out += `\n# ${t.toLocaleUpperCase('el-GR')}\n\n`;
-                else if (b.type === 'note') out += `\n[[${t}]]\n\n`;
-                else out += `${t}\n\n`;
-            });
+            const blocks = serializeBlocks();
+            const headerLines = [];
+            if (p.includeTitlePage !== false) {
+                if (p.title) headerLines.push(`Title: ${p.title}`);
+                headerLines.push(`Credit: ${p.credit || 'Σενάριο'}`);
+                if (p.author) headerLines.push(`Author: ${String(p.author).replace(/\r?\n+/g, ' / ')}`);
+                if (p.subtitle) headerLines.push(`Draft date: ${p.subtitle}`);
+                if (p.contact) headerLines.push(`Contact: ${String(p.contact).replace(/\r?\n+/g, ' / ')}`);
+            } else {
+                if (p.title) headerLines.push(`Title: ${p.title}`);
+                if (p.author) headerLines.push(`Author: ${String(p.author).replace(/\r?\n+/g, ' / ')}`);
+            }
+            let out = headerLines.length ? headerLines.join('\n') + '\n\n' : '';
+
+            const isStdScene = s => /^(?:\s*\d+[A-ZΑ-Ω]?\s*[.)\-–—:]\s*)?(ΕΣ\.|ΕΞ\.|ΕΣ\.\/ΕΞ\.|ΕΣ\/ΕΞ|ΕΣΩΤ\.|ΕΞΩΤ\.|INT\.|EXT\.|INT\.\/EXT\.|INT\/EXT|EXT\/INT|I\/E\.|EST\.)/.test(normalizeGreek(s));
+            const looksLikeCue = s => {
+                const clean = s.replace(/\s*\([^)]*\)\s*$/g, '').trim();
+                return clean && clean.length <= 48 && !/[.!?…]$/.test(clean) && clean === clean.toLocaleUpperCase('el-GR') && /[A-ZΑ-ΩΆΈΉΊΌΎΏ]/i.test(clean);
+            };
+            const wrapParen = s => {
+                const c = s.trim();
+                if (!c || c === '()') return '';
+                return c.startsWith('(') && c.endsWith(')') ? c : `(${c})`;
+            };
+
+            let inDialogue = false;
+            let sceneNum = 0;
+            for (let i = 0; i < blocks.length; i++) {
+                const b = blocks[i];
+                if (b.type === 'dual') {
+                    const lc = (b.leftChar || '').trim().toLocaleUpperCase('el-GR');
+                    const lp = wrapParen(b.leftParen || '');
+                    const lt = (b.leftText || '').trim();
+                    const rc = (b.rightChar || '').trim().toLocaleUpperCase('el-GR');
+                    const rp = wrapParen(b.rightParen || '');
+                    const rt = (b.rightText || '').trim();
+                    if (lc || lt) {
+                        out += `\n@${lc || 'ΧΑΡΑΚΤΗΡΑΣ 1'}\n`;
+                        if (lp) out += `${lp}\n`;
+                        if (lt) out += `${lt}\n`;
+                    }
+                    if (rc || rt) {
+                        out += `\n@${rc || 'ΧΑΡΑΚΤΗΡΑΣ 2'} ^\n`;
+                        if (rp) out += `${rp}\n`;
+                        if (rt) out += `${rt}\n`;
+                    }
+                    out += '\n';
+                    inDialogue = false;
+                    continue;
+                }
+
+                const t = (b.text || '').trim();
+                if (!t || (b.type === 'parenthetical' && t === '()')) continue;
+
+                if (b.type === 'scene') {
+                    sceneNum++;
+                    const cleanScene = stripLeadingSceneNumber(t).toLocaleUpperCase('el-GR');
+                    const forcedScene = cleanScene.startsWith('.') ? cleanScene : `.${cleanScene}`;
+                    const numSuffix = hasSceneNumbers(p) ? ` #${sceneNum}#` : '';
+                    out += `\n\n${forcedScene}${numSuffix}\n\n`;
+                    inDialogue = false;
+                } else if (b.type === 'character') {
+                    const upChar = t.toLocaleUpperCase('el-GR');
+                    out += `\n@${upChar}\n`;
+                    inDialogue = true;
+                } else if (b.type === 'parenthetical') {
+                    const paren = wrapParen(t);
+                    if (paren) {
+                        if (!inDialogue) out += '\n';
+                        out += `${paren}\n`;
+                    }
+                } else if (b.type === 'dialogue') {
+                    if (!inDialogue) out += '\n';
+                    out += `${t}\n`;
+                    const next = blocks[i + 1];
+                    const nextIsSpeechPart = next && (next.type === 'dialogue' || next.type === 'parenthetical');
+                    if (!nextIsSpeechPart) {
+                        out += '\n';
+                        inDialogue = false;
+                    }
+                } else if (b.type === 'transition') {
+                    const cleanTr = t.replace(/^>\s*/, '').toLocaleUpperCase('el-GR');
+                    out += `\n> ${cleanTr}\n\n`;
+                    inDialogue = false;
+                } else if (b.type === 'shot') {
+                    const upShot = t.toLocaleUpperCase('el-GR');
+                    out += `\n!${upShot}\n\n`;
+                    inDialogue = false;
+                } else if (b.type === 'centered') {
+                    const cleanC = t.replace(/^>\s*|\s*<$/g, '').trim();
+                    out += `\n> ${cleanC} <\n\n`;
+                    inDialogue = false;
+                } else if (b.type === 'act') {
+                    const cleanAct = t.replace(/^#+\s*/, '').trim().toLocaleUpperCase('el-GR');
+                    out += `\n# ${cleanAct}\n\n`;
+                    inDialogue = false;
+                } else if (b.type === 'note') {
+                    const cleanNote = t.replace(/^\[\[|\]\]$/g, '').trim();
+                    out += `\n[[${cleanNote}]]\n\n`;
+                    inDialogue = false;
+                } else {
+                    const needsForceAction = isStdScene(t) || looksLikeCue(t) || /^[@#~>!]/.test(t) || /^\[\[/.test(t);
+                    out += `\n${needsForceAction ? '!' : ''}${t}\n\n`;
+                    inDialogue = false;
+                }
+            }
+
+            out = out.replace(/\n{3,}/g, '\n\n').trim() + '\n';
             downloadFile(`${(p.title || 'senario').replace(/\s+/g, '_')}.fountain`, out);
             showToast('Εξάχθηκε σε .fountain');
         }
@@ -1612,11 +1736,17 @@
             let out = p.includeTitlePage !== false
                 ? `========================================\n${(p.title || 'ΧΩΡΙΣ ΤΙΤΛΟ').toLocaleUpperCase('el-GR')}\n${p.subtitle ? p.subtitle + '\n' : ''}Σενάριο\n${p.author || ''}\n${p.contact || ''}\n========================================\n\n`
                 : `${(p.title || 'ΧΩΡΙΣ ΤΙΤΛΟ').toLocaleUpperCase('el-GR')}\n${p.author || ''}\n\n`;
+            let txtSceneNum = 0;
             serializeBlocks().forEach(b => {
                 if (b.type === 'note') return;
                 if (b.type === 'dual') { out += `\n    ${b.leftChar}: ${b.leftText}\n    ${b.rightChar}: ${b.rightText}\n\n`; return; }
                 const t = (b.text || '').trim(); if (!t) return;
-                if (b.type === 'scene' || b.type === 'shot' || b.type === 'act') out += `\n${t.toLocaleUpperCase('el-GR')}\n\n`;
+                if (b.type === 'scene') {
+                    txtSceneNum++;
+                    const cleanScene = stripLeadingSceneNumber(t).toLocaleUpperCase('el-GR');
+                    const prefix = hasSceneNumbers(p) ? `${txtSceneNum}. ` : '';
+                    out += `\n${prefix}${cleanScene}\n\n`;
+                } else if (b.type === 'shot' || b.type === 'act') out += `\n${t.toLocaleUpperCase('el-GR')}\n\n`;
                 else if (b.type === 'character') out += `\n            ${t.toLocaleUpperCase('el-GR')}\n`;
                 else if (b.type === 'parenthetical') out += `        ${t}\n`;
                 else if (b.type === 'dialogue') out += `    ${t}\n`;
@@ -1646,6 +1776,9 @@
 
         function paginate() {
             const lbl = LABELS[settings.lang], units = []; let speech = null;
+            const proj = current();
+            const showNums = hasSceneNumbers(proj);
+            let pSceneNum = 0;
             getAllBlocks().forEach(b => {
                 const type = b.dataset.type, t = b.textContent.trim();
                 if (type === 'note') return;
@@ -1671,7 +1804,15 @@
                     else if (type === 'centered' || type === 'act') lines = wrap(type === 'act' ? up(t) : t, 50).map(x => ({ t: ' '.repeat(Math.floor((60 - x.length) / 2)) + x, cls: type === 'act' ? 'b' : '' }));
                     else if (type === 'dialogue') lines = pad(wrap(t, 35), 10);
                     else if (type === 'parenthetical') lines = pad(wrap(t, 26), 16);
-                    else lines = pad(wrap(type === 'scene' || type === 'shot' ? up(t) : t, 60), 0, type === 'scene' || type === 'shot' ? 'b' : '');
+                    else {
+                        let lineText = t;
+                        if (type === 'scene') {
+                            pSceneNum++;
+                            lineText = stripLeadingSceneNumber(t);
+                            if (showNums) lineText = `${pSceneNum}. ${lineText}`;
+                        }
+                        lines = pad(wrap(type === 'scene' || type === 'shot' ? up(lineText) : lineText, 60), 0, type === 'scene' || type === 'shot' ? 'b' : '');
+                    }
                     units.push({ type, gap: 1, lines, text: t });
                 }
             });
@@ -1816,7 +1957,12 @@
                 const normUp = normalizeGreek(upLine);
                 const nextLine = i + 1 < rawLines.length ? rawLines[i + 1] : '';
 
-                if (cleanLine.startsWith('[[') && cleanLine.endsWith(']]')) {
+                if (cleanLine.startsWith('!') && cleanLine.length > 1) {
+                    parsed.push({ type: 'action', text: cleanLine.slice(1).trim() });
+                    prevBlank = false;
+                    inDialogueBlock = false;
+                    lastType = 'action';
+                } else if (cleanLine.startsWith('[[') && cleanLine.endsWith(']]')) {
                     parsed.push({ type: 'note', text: cleanLine.slice(2, -2).trim() });
                     prevBlank = false;
                     inDialogueBlock = false;
@@ -1842,7 +1988,7 @@
                     inDialogueBlock = false;
                     lastType = 'scene';
                 } else if (/^(ΕΣ\.|ΕΞ\.|ΕΣ\.\/ΕΞ\.|ΕΣ\/ΕΞ|INT\.|EXT\.|INT\.\/EXT\.|I\/E\.)/.test(normUp)) {
-                    parsed.push({ type: 'scene', text: cleanLine });
+                    parsed.push({ type: 'scene', text: cleanLine.replace(/\s*#[^#]+#\s*$/, '').trim() });
                     prevBlank = false;
                     inDialogueBlock = false;
                     lastType = 'scene';
@@ -2168,6 +2314,8 @@ function exportDocx() {
     const p = current(), W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
     let body = '';
     if (p.includeTitlePage !== false) body = '<w:p><w:pPr><w:spacing w:before="4000"/></w:pPr></w:p>' + [p.title, p.subtitle, p.author, ...(p.contact || '').split('\n')].filter(Boolean).map(t => para('centered', t)).join('') + '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+    let docxSceneNum = 0;
+    const docxShowNums = hasSceneNumbers(p);
     getAllBlocks().forEach(b => {
         const type = b.dataset.type;
         if (type === 'note') return;
@@ -2179,7 +2327,15 @@ function exportDocx() {
                 return `<w:p><w:pPr>${pp}</w:pPr><w:r>${r === 'Char' ? '<w:rPr><w:caps/></w:rPr>' : ''}<w:t>${x(t)}</w:t></w:r></w:p>`;
             }).join('') || '<w:p/>') + '</w:tc>';
             body += `<w:tbl><w:tblPr><w:tblW w:w="9070" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4535"/><w:gridCol w:w="4535"/></w:tblGrid><w:tr>${cell('left')}${cell('right')}</w:tr></w:tbl>`;
-        } else if (b.textContent.trim()) body += para(type, b.textContent + (b.dataset.autoContd ? ' ' + b.dataset.autoContd : ''));
+        } else if (b.textContent.trim()) {
+            let txt = b.textContent;
+            if (type === 'scene') {
+                docxSceneNum++;
+                txt = stripLeadingSceneNumber(txt);
+                if (docxShowNums) txt = `${docxSceneNum}. ${txt}`;
+            }
+            body += para(type, txt + (b.dataset.autoContd ? ' ' + b.dataset.autoContd : ''));
+        }
     });
     const styles = Object.entries(STY).map(([id, [name, l, r, before, pp = '', rp = '']]) => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:qFormat/><w:pPr>${pp.replace(/<w:jc[^>]*>/, '')}<w:spacing w:before="${before}"/><w:ind w:left="${l}" w:right="${r}"/>${pp.match(/<w:jc[^>]*>/)?.[0] || ''}</w:pPr><w:rPr>${rp}</w:rPr></w:style>`).join('');
     const O = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', M = 'application/vnd.openxmlformats-officedocument.wordprocessingml.';
@@ -2208,7 +2364,7 @@ window.addEventListener('load', mark);
 const tabs = document.createElement('div');
 tabs.className = 'no-print flex overflow-x-auto gap-1 px-3 pt-1.5 text-xs bg-slate-100 dark:bg-zinc-950 text-slate-800 dark:text-zinc-200';
 let openIds = [];
-const sig = p => JSON.stringify([p.title, p.subtitle, p.author, p.contact, p.includeTitlePage !== false, p.blocks]);
+const sig = p => JSON.stringify([p.title, p.subtitle, p.author, p.contact, p.includeTitlePage !== false, !!p.showSceneNumbers, p.blocks]);
 const blank = p => p.title === 'ΝΕΟ ΣΕΝΑΡΙΟ' && (p.blocks || []).every(b => b.type !== 'dual' && !(b.text || '').trim());
 const flush = () => { const p = current(); if (p) { p.blocks = serializeBlocks(); saveProjectsNow(); } };
 const unsaved = p => !!p && !blank(p) && p.savedSig !== sig(p);
@@ -2779,7 +2935,24 @@ coverCb.onchange = () => {
 const coverText = document.createElement('span');
 coverText.textContent = 'Εξώφυλλο';
 coverLabel.append(coverCb, coverText);
-bar.appendChild(coverLabel);
+const sceneNumLabel = document.createElement('label');
+sceneNumLabel.className = 'flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-zinc-700 cursor-pointer select-none';
+const sceneNumCb = document.createElement('input');
+sceneNumCb.type = 'checkbox';
+sceneNumCb.id = 'scene-numbers-checkbox';
+sceneNumCb.className = 'rounded border-slate-300 text-blue-600 focus:ring-blue-500';
+sceneNumCb.onchange = () => {
+    const p = current(); if (!p) return;
+    p.showSceneNumbers = sceneNumCb.checked;
+    saveProjectsNow();
+    refreshAllContinuationsAndStats();
+    renderTabs();
+};
+const sceneNumText = document.createElement('span');
+sceneNumText.textContent = 'Αρίθμηση σκηνών';
+sceneNumLabel.append(sceneNumCb, sceneNumText);
+
+bar.append(sceneNumLabel, coverLabel);
 
 document.querySelector('header').after(bar);
 bar.after(tabs);
