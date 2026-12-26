@@ -3201,16 +3201,17 @@ refreshAllContinuationsAndStats = (...args) => {
 })();
 </script>
 <!-- Κουμπί Tab για κινητά/tablet -->
-<button type="button" id="mobile-tab-btn" class="no-print fixed z-40 px-5 py-3 rounded-full bg-blue-600 text-white text-sm font-semibold shadow-lg select-none" style="display:none; right:12px; bottom:48px">Tab ⇥</button>
+<button type="button" id="mobile-tab-btn" class="no-print fixed z-40 px-4 py-2 rounded-full bg-blue-600 text-white text-sm font-semibold shadow-lg select-none" style="display:none; right:8px; top:64px">Tab ⇥</button>
 <script>
 (() => {
     const btn = document.getElementById('mobile-tab-btn'), page = document.getElementById('script-page'), vv = window.visualViewport;
     const touch = matchMedia('(pointer: coarse)');
     const update = () => {
         btn.style.display = touch.matches && page.contains(document.activeElement) ? 'block' : 'none';
-        // μένει πάνω από το πληκτρολόγιο της οθόνης
-        const hidden = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
-        btn.style.bottom = `${hidden > 80 ? hidden + 12 : 48}px`;
+        // πάνω δεξιά, κάτω από τις μπάρες, μέσα στο ορατό τμήμα της οθόνης
+        const bars = [document.querySelector('header'), document.getElementById('char-ext-bar')];
+        const below = Math.max(vv ? vv.offsetTop : 0, ...bars.map(x => x ? x.getBoundingClientRect().bottom : 0));
+        btn.style.top = `${below + 8}px`;
     };
     // χωρίς αυτό το πάτημα θα έπαιρνε την εστίαση και θα έκλεινε το πληκτρολόγιο
     ['pointerdown', 'mousedown'].forEach(t => btn.addEventListener(t, e => e.preventDefault()));
@@ -3221,10 +3222,11 @@ refreshAllContinuationsAndStats = (...args) => {
         el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', bubbles: true, cancelable: true }));
         update();
     });
-    document.addEventListener('focusin', update);
+    document.addEventListener('focusin', () => setTimeout(update, 50));
     document.addEventListener('focusout', () => setTimeout(update, 100));
     vv?.addEventListener('resize', update);
     vv?.addEventListener('scroll', update);
+    window.addEventListener('scroll', update);
 })();
 </script>
 </body></html>
