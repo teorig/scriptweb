@@ -199,7 +199,8 @@
         .el-dual .dual-col {
             min-width: 0;
         }
-        .el-dual .dual-char {
+        .el-dual { position: relative; }
+.el-dual .dual-char {
             text-transform: uppercase;
             font-weight: 700;
             text-align: center;
@@ -1231,29 +1232,30 @@
         document.getElementById('scene-filter-input').addEventListener('input', refreshAllContinuationsAndStats);
 
         function getSmartCharacters(currentBlock, queryText) {
-            const blocks = getAllBlocks(), currentIdx = blocks.indexOf(currentBlock);
+            const blocks = getAllBlocks(), currentIdx = blocks.indexOf(currentBlock.closest('.el-dual') || currentBlock);
+            const speakers = b => (b.dataset.type === 'character' ? [b] : [...b.querySelectorAll('.dual-char')])
+                .filter(x => x !== currentBlock && !/^ΧΑΡΑΚΤΗΡΑΣ [12]$/.test(x.textContent.trim()));
             let sceneStart = 0;
             for (let i = currentIdx - 1; i >= 0; i--) { if (blocks[i].dataset.type === 'scene') { sceneStart = i; break; } }
             const sceneSpeakers = [];
             for (let i = sceneStart; i < currentIdx; i++) {
-                if (blocks[i].dataset.type === 'character') {
-                    const clean = blocks[i].textContent.replace(/\s*\([^)]*\)\s*/g, ' ').trim().toLocaleUpperCase('el-GR');
+                speakers(blocks[i]).forEach(x => {
+                    const clean = x.textContent.replace(/\s*\([^)]*\)\s*/g, ' ').trim().toLocaleUpperCase('el-GR');
                     if (clean) sceneSpeakers.push(clean);
-                }
+                });
             }
             const prevSpeaker = sceneSpeakers.length >= 1 ? sceneSpeakers[sceneSpeakers.length - 1] : null;
             const secondLast = sceneSpeakers.length >= 2 ? sceneSpeakers[sceneSpeakers.length - 2] : null;
             const uniqueScene = [];
             for (let i = sceneSpeakers.length - 1; i >= 0; i--) { if (!uniqueScene.includes(sceneSpeakers[i])) uniqueScene.push(sceneSpeakers[i]); }
             const freq = new Map(), display = new Map();
-            blocks.forEach((b, i) => {
-                if (i === currentIdx || b.dataset.type !== 'character') return;
-                const clean = b.textContent.replace(/\s*\([^)]*\)\s*/g, ' ').trim().toLocaleUpperCase('el-GR');
+            blocks.forEach(b => speakers(b).forEach(x => {
+                const clean = x.textContent.replace(/\s*\([^)]*\)\s*/g, ' ').trim().toLocaleUpperCase('el-GR');
                 if (!clean) return;
                 const norm = normalizeGreek(clean);
                 freq.set(norm, (freq.get(norm) || 0) + 1);
                 if (!display.has(norm)) display.set(norm, clean);
-            });
+            }));
             const entries = Array.from(display.entries()).map(([norm, name]) => {
                 let rank = 3, badge = '';
                 if (secondLast && normalizeGreek(secondLast) === norm) { rank = 1; badge = 'Επόμενος'; }
@@ -1296,7 +1298,9 @@
             else { acDropdown.style.bottom = 'auto'; acDropdown.style.top = `${rect.bottom + 4}px`; }
         }
 
+        let acField = null;
         function openAutocomplete(block, mode) {
+            acField = block;
             if (!block) return closeAutocomplete();
             const items = mode === 'character' ? getSmartCharacters(block, block.textContent) : mode === 'transition' ? getTransitionSuggestions(block.textContent) : getSceneSuggestions(block, block.textContent);
             if (!items.length) return closeAutocomplete();
@@ -1323,6 +1327,11 @@
 
         function applyAutocomplete(item, nextAction) {
             if (!activeBlock || !item) return;
+            if (acField?.dataset.role) { // πεδίο διπλού διαλόγου
+                const next = nextAction === 'stay' ? acField : acField.parentElement.querySelector(`[data-role$="${nextAction === 'parenthetical' ? 'Paren' : 'Text'}"]`);
+                acField.textContent = item.value; closeAutocomplete(); focusEnd(next);
+                closeAutocomplete(); refreshAllContinuationsAndStats(); scheduleSave(); pushHistoryImmediate(); return;
+            }
             activeBlock.textContent = item.value; closeAutocomplete(); scheduleSave(); pushHistoryImmediate();
             if (nextAction === 'parenthetical') { const p = createBlock('parenthetical', '()'); activeBlock.after(p); activeBlock = p; focusInsideParens(p); updateStatusAndToolbar(p); }
             else if (nextAction === 'dialogue') { const next = activeBlock.nextElementSibling; if (next && next.dataset.type === 'dialogue') { activeBlock = next; focusEnd(next); } else { const d = createBlock('dialogue', ''); activeBlock.after(d); activeBlock = d; focusEnd(d); } updateStatusAndToolbar(activeBlock); }
@@ -3228,6 +3237,272 @@ refreshAllContinuationsAndStats = (...args) => {
             refreshAllContinuationsAndStats(); scheduleSave(); scheduleHistory();
         }, 0);
     });
+})();
+</script>
+<!-- Επιλογή, αντιγραφή, αποκοπή, επικόλληση σε πολλές γραμμές -->
+<script>
+(() => {
+    const page = document.getElementById('script-page'), sel = () => window.getSelection();
+    const MIME = 'application/x-senario', ROLES = ['leftChar', 'leftParen', 'leftText', 'rightChar', 'rightParen', 'rightText'];
+    const FIELD = '#script-page > .script-block, #script-page .el-dual [data-role]';
+    const elOf = n => n && (n.nodeType === 1 ? n : n.parentElement);
+    const fieldOf = n => elOf(n)?.closest(FIELD);
+    const blockOf = n => elOf(n)?.closest('#script-page > *');
+    const fields = () => [...page.querySelectorAll(FIELD)];
+    const inPage = () => sel().rangeCount && page.contains(sel().anchorNode);
+    const hosted = () => page.getAttribute('contenteditable') === 'true';
+    // Όσο η επιλογή πιάνει πολλές γραμμές, όλη η σελίδα γίνεται ένα ενιαίο πεδίο
+    const host = () => { if (!hosted()) { page.setAttribute('contenteditable', 'true'); page.style.outline = 'none'; page.focus({ preventScroll: true }); } };
+    const unhost = () => {
+        if (!hosted()) return;
+        const s = sel(), a = s.anchorNode, ao = s.anchorOffset, f = s.focusNode, fo = s.focusOffset;
+        page.removeAttribute('contenteditable');
+        const field = fieldOf(f);
+        if (field) { field.focus({ preventScroll: true }); s.setBaseAndExtent(a, ao, f, fo); }
+    };
+    const multi = () => hosted() && inPage() && !sel().isCollapsed && !(fieldOf(sel().anchorNode) && fieldOf(sel().anchorNode) === fieldOf(sel().focusNode));
+    const caretAt = (el, n) => {
+        page.removeAttribute('contenteditable'); el.focus();
+        if (el.firstChild) sel().collapse(el.firstChild, Math.min(n, el.firstChild.length)); else sel().collapse(el, 0);
+        activeBlock = blockOf(el); updateStatusAndToolbar(activeBlock); closeAutocomplete();
+    };
+    const save = () => { refreshAllContinuationsAndStats(); scheduleSave(); pushHistoryImmediate(); };
+
+    const parts = () => {
+        const r = sel().getRangeAt(0);
+        return fields().map(el => {
+            const b = document.createRange(); b.selectNodeContents(el);
+            if (r.compareBoundaryPoints(Range.START_TO_END, b) <= 0 || r.compareBoundaryPoints(Range.END_TO_START, b) >= 0) return null;
+            const len = (node, off) => { const x = b.cloneRange(); x.setEnd(node, off); return x.toString().length; };
+            const from = r.compareBoundaryPoints(Range.START_TO_START, b) > 0 ? len(r.startContainer, r.startOffset) : 0;
+            const to = r.compareBoundaryPoints(Range.END_TO_END, b) < 0 ? len(r.endContainer, r.endOffset) : el.textContent.length;
+            return { el, from, to, block: blockOf(el), role: el.dataset.role };
+        }).filter(Boolean);
+    };
+    // διπλοί διάλογοι των οποίων έχει επιλεγεί όλο το κείμενο
+    const wholeDuals = list => new Set(list.filter(p => p.role).map(p => p.block).filter(d =>
+        [...d.querySelectorAll('[data-role]')].every(f => !f.textContent ||
+            list.some(p => p.el === f && p.from === 0 && p.to === f.textContent.length))));
+    const typeOf = p => !p.role ? p.el.dataset.type : p.role.endsWith('Char') ? 'character' : p.role.endsWith('Paren') ? 'parenthetical' : 'dialogue';
+    const copyData = dt => {
+        const list = parts(), whole = wholeDuals(list), all = serializeBlocks(), blocks = getAllBlocks(), done = new Set(), items = [];
+        list.forEach(p => {
+            if (whole.has(p.block)) { if (!done.has(p.block)) items.push(all[blocks.indexOf(p.block)]); done.add(p.block); return; }
+            const text = p.el.textContent.slice(p.from, p.to);
+            if (text || !p.role) items.push({ type: typeOf(p), text });
+        });
+        const plain = items.map((b, i) => {
+            const t = b.type === 'dual' ? [b.leftChar, b.leftParen, b.leftText, '', b.rightChar, b.rightParen, b.rightText].join('\n') : b.text;
+            const tight = ['dialogue', 'parenthetical'].includes(b.type) && ['character', 'parenthetical', 'dialogue'].includes(items[i - 1]?.type);
+            return (i ? (tight ? '\n' : '\n\n') : '') + t;
+        }).join('');
+        dt.setData('text/plain', plain); dt.setData(MIME, JSON.stringify(items));
+    };
+    const removeSelection = () => {
+        const list = parts(); if (!list.length) return;
+        pushHistoryImmediate();
+        const whole = wholeDuals(list), first = list[0], last = list[list.length - 1];
+        const plainEnd = p => !p.role; // απλή γραμμή, όχι πεδίο διπλού
+        const head = whole.has(first.block) ? '' : first.el.textContent.slice(0, first.from);
+        const tail = whole.has(last.block) ? '' : last.el.textContent.slice(last.to);
+        let keep = whole.has(first.block) ? null : first.el, at = head.length;
+        if (plainEnd(first) && plainEnd(last) && first !== last) {
+            keep = head ? first.el : last.el; keep.textContent = head + tail;
+            (head ? last : first).el.remove();
+        }
+        list.forEach(p => {
+            if (whole.has(p.block)) return;
+            const merged = plainEnd(first) && plainEnd(last) && first !== last;
+            if (merged && (p === first || p === last)) return;
+            if (p.role || p === first || p === last) p.el.textContent = p.el.textContent.slice(0, p.from) + p.el.textContent.slice(p.to);
+            else p.el.remove();
+        });
+        if (!keep?.isConnected) { keep = last.el.isConnected && !whole.has(last.block) ? last.el : null; at = 0; }
+        if (!keep) { keep = createBlock('action', ''); first.block.isConnected ? first.block.before(keep) : page.appendChild(keep); }
+        whole.forEach(d => d.remove());
+        if (!keep.isConnected) page.appendChild(keep);
+        caretAt(keep, at);
+        save();
+    };
+    const build = b => b.type === 'dual' ? createDualBlock(...ROLES.map(k => b[k])) : createBlock(b.type, b.text);
+    const paste = dt => {
+        let items = null;
+        try { items = JSON.parse(dt.getData(MIME) || 'null'); } catch (err) { items = null; }
+        const text = dt.getData('text/plain').replace(/\r/g, '');
+        if (multi()) removeSelection();
+        const field = fieldOf(sel().anchorNode); if (!field) return;
+        const oneLine = items ? items.length === 1 && items[0].type !== 'dual' : !text.trim().includes('\n');
+        if (oneLine || !field.classList.contains('script-block')) {
+            document.execCommand('insertText', false, (oneLine && items ? items[0].text : text).replace(/\s*\n\s*/g, ' '));
+            return;
+        }
+        if (!items) items = parseFountainText(text, 'paste.txt').blocks;
+        if (!items.length) return;
+        pushHistoryImmediate();
+        const r = sel().getRangeAt(0); r.deleteContents();
+        const before = document.createRange(); before.selectNodeContents(field); before.setEnd(r.startContainer, r.startOffset);
+        const head = before.toString(), tail = field.textContent.slice(head.length), type = field.dataset.type;
+        const nodes = items.map(build);
+        if (head) nodes.unshift(createBlock(type, head));
+        const end = nodes[nodes.length - 1];
+        if (tail) nodes.push(createBlock(type, tail));
+        field.replaceWith(...nodes);
+        const target = end.dataset.type === 'dual' ? end.querySelector('[data-role="rightText"]') : end;
+        caretAt(target, target.textContent.length);
+        save();
+    };
+
+    // Λίστα χαρακτήρων στα πεδία ονόματος του διπλού διαλόγου
+    const nameField = n => n?.closest?.('.el-dual .dual-char');
+    const suggest = e => {
+        const f = nameField(e.target); if (!f || hosted()) return;
+        if (/^ΧΑΡΑΚΤΗΡΑΣ [12]$/.test(f.textContent.trim())) { f.textContent = ''; scheduleSave(); }
+        openAutocomplete(f, 'character');
+    };
+    window.addEventListener('focusin', suggest);
+    window.addEventListener('input', suggest);
+    window.addEventListener('keydown', e => {
+        if (!acOpen || !nameField(e.target)) return;
+        const stop = () => { e.preventDefault(); e.stopPropagation(); };
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            if (e.shiftKey) return;
+            stop(); acIndex = (acIndex + (e.key === 'ArrowDown' ? 1 : acItems.length - 1)) % acItems.length; renderAutocomplete();
+        } else if (e.key === 'Escape') { stop(); closeAutocomplete(); }
+        else if ((e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) && acItems[acIndex]) {
+            stop(); applyAutocomplete(acItems[acIndex], e.key === 'Tab' ? 'parenthetical' : 'dialogue');
+        }
+    }, true);
+
+    ['copy', 'cut', 'paste'].forEach(type => window.addEventListener(type, e => {
+        if (!inPage()) return;
+        if (type === 'paste') { e.preventDefault(); e.stopPropagation(); paste(e.clipboardData); return; }
+        if (!multi()) return;
+        e.preventDefault(); e.stopPropagation(); copyData(e.clipboardData);
+        if (type === 'cut') removeSelection();
+    }, true));
+
+    window.addEventListener('beforeinput', e => {
+        if (!hosted() || !inPage()) return;
+        if (!multi()) { if (!matchMedia('(pointer: coarse)').matches) unhost(); return; }
+        e.preventDefault(); e.stopPropagation();
+        if (e.inputType.startsWith('history')) return;
+        removeSelection();
+        if (e.inputType === 'insertText' && e.data) document.execCommand('insertText', false, e.data);
+    }, true);
+
+    window.addEventListener('keydown', e => {
+        if (!inPage() || !page.contains(e.target)) return;
+        const mod = e.ctrlKey || e.metaKey, stop = () => { e.preventDefault(); e.stopPropagation(); };
+        // Ctrl+Z / Ctrl+Y και με ελληνικό πληκτρολόγιο
+        if (mod && (e.code === 'KeyZ' || e.code === 'KeyY') && !/^[zy]$/i.test(e.key)) { stop(); unhost(); (e.code === 'KeyY' || e.shiftKey) ? redo() : undo(); return; }
+        if (mod && e.code === 'KeyA') {
+            stop(); host();
+            const f = fields(); if (!f.length) return;
+            sel().setBaseAndExtent(f[0], 0, f[f.length - 1], f[f.length - 1].childNodes.length); closeAutocomplete(); return;
+        }
+        if (e.shiftKey && e.key.startsWith('Arrow')) {
+            stop(); host(); closeAutocomplete();
+            const dir = /Up|Left/.test(e.key) ? 'backward' : 'forward';
+            sel().modify('extend', dir, /Up|Down/.test(e.key) ? 'line' : (mod || e.altKey ? 'word' : 'character'));
+            return;
+        }
+        if (!hosted()) return;
+        if (!multi()) { unhost(); return; }
+        if (mod && ['KeyC', 'KeyX', 'KeyV'].includes(e.code)) { e.stopPropagation(); return; }
+        if (mod && ['KeyZ', 'KeyY'].includes(e.code)) { unhost(); return; }
+        if (['Backspace', 'Delete', 'Enter', 'Tab'].includes(e.key)) { stop(); removeSelection(); return; }
+        if (e.key === 'Escape' || e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End') {
+            stop();
+            /Up|Left|Home/.test(e.key) ? sel().collapseToStart() : sel().collapseToEnd();
+            unhost(); return;
+        }
+        if (!mod) e.stopPropagation();
+    }, true);
+
+    // Επιλογή με σύρσιμο του ποντικιού ή Shift+κλικ
+    let anchor = null;
+    const point = (x, y) => {
+        const p = document.caretPositionFromPoint?.(x, y);
+        if (p) return fieldOf(p.offsetNode) ? [p.offsetNode, p.offset] : null;
+        const r = document.caretRangeFromPoint?.(x, y);
+        return r && fieldOf(r.startContainer) ? [r.startContainer, r.startOffset] : null;
+    };
+    window.addEventListener('pointerdown', e => {
+        anchor = null;
+        if (e.pointerType !== 'mouse') { if (hosted() && !multi()) unhost(); return; }
+        if (e.button !== 0) return;
+        const p = page.contains(e.target) && !e.target.closest('button') ? point(e.clientX, e.clientY) : null;
+        if (p && e.shiftKey && inPage()) {
+            e.preventDefault(); e.stopPropagation();
+            const a = [sel().anchorNode, sel().anchorOffset]; host(); sel().setBaseAndExtent(...a, ...p); return;
+        }
+        if (page.contains(e.target)) page.removeAttribute('contenteditable');
+        anchor = p;
+    }, true);
+    window.addEventListener('mousedown', e => { if (e.shiftKey && hosted() && page.contains(e.target)) e.preventDefault(); }, true);
+    window.addEventListener('mousemove', e => {
+        if (!anchor || !(e.buttons & 1)) return;
+        const p = point(e.clientX, e.clientY);
+        if (!p || (!hosted() && fieldOf(p[0]) === fieldOf(anchor[0]))) return;
+        e.preventDefault(); host(); closeAutocomplete();
+        sel().setBaseAndExtent(...anchor, ...p);
+    }, true);
+    window.addEventListener('mouseup', () => { anchor = null; }, true);
+})();
+</script>
+<!-- Κινητό/tablet: μενού που κρύβονται στη γραφή και επιλογή με παρατεταμένο πάτημα -->
+<style>
+@media (pointer: coarse) {
+    #script-page, #script-page * { -webkit-user-select: text; user-select: text; }
+    #editor-scroll-container { padding-bottom: 45vh; overscroll-behavior: contain; }
+    body.writing > header, body.writing > footer, body.writing > #char-ext-bar { display: none !important; }
+}
+</style>
+<script>
+(() => {
+    if (!matchMedia('(pointer: coarse)').matches) return;
+    const page = document.getElementById('script-page'), main = document.getElementById('editor-scroll-container'), vv = window.visualViewport;
+    const sel = () => window.getSelection();
+
+    // φέρνει τον κέρσορα μέσα στο ορατό μέρος της σελίδας
+    const reveal = () => requestAnimationFrame(() => {
+        const s = sel(); if (!s.rangeCount || !s.isCollapsed || !page.contains(s.focusNode)) return;
+        let r = s.getRangeAt(0).getBoundingClientRect();
+        if (!r.height) r = (s.focusNode.nodeType === 1 ? s.focusNode : s.focusNode.parentElement).getBoundingClientRect();
+        const m = main.getBoundingClientRect(), below = r.bottom - (m.bottom - 60), above = (m.top + 24) - r.top;
+        if (below > 0) main.scrollTop += below; else if (above > 0) main.scrollTop -= above;
+    });
+    // το ύψος της εφαρμογής ακολουθεί το ορατό ύψος, πάνω από το πληκτρολόγιο
+    const fit = () => { if (!vv) return; document.body.style.height = `${vv.height}px`; window.scrollTo(0, 0); reveal(); };
+    vv?.addEventListener('resize', fit); fit();
+
+    const writing = on => { document.body.classList.toggle('writing', on); if (on) reveal(); };
+    window.addEventListener('beforeinput', e => { if (page.contains(e.target)) writing(true); }, true);
+    window.addEventListener('keydown', e => { if (page.contains(e.target) && ['Enter', 'Backspace', 'Tab'].includes(e.key)) writing(true); }, true);
+    window.addEventListener('input', e => { if (page.contains(e.target)) reveal(); });
+
+    // Παρατεταμένο πάτημα: η σελίδα γίνεται ενιαίο κείμενο πριν ανοίξει η επιλογή του κινητού,
+    // ώστε τα handles να περνούν από γραμμή σε γραμμή
+    let timer, x = 0, y = 0, down = false;
+    const release = () => { if (!down && sel().isCollapsed && page.getAttribute('contenteditable') === 'true') {
+        const node = sel().focusNode, off = sel().focusOffset;
+        page.removeAttribute('contenteditable');
+        const field = (node?.nodeType === 1 ? node : node?.parentElement)?.closest('.script-block, [data-role]');
+        if (field) { field.focus({ preventScroll: true }); sel().collapse(node, off); }
+    } };
+    main.addEventListener('touchstart', e => {
+        down = true; x = e.touches[0].clientX; y = e.touches[0].clientY; clearTimeout(timer);
+        if (page.contains(e.target) && e.touches.length === 1) timer = setTimeout(() => page.setAttribute('contenteditable', 'true'), 300);
+    }, { passive: true });
+    main.addEventListener('touchmove', e => {
+        if (Math.hypot(e.touches[0].clientX - x, e.touches[0].clientY - y) < 12) return;
+        clearTimeout(timer);
+        if (sel().isCollapsed) writing(false); // σκρολ: επιστρέφουν τα μενού
+    }, { passive: true });
+    ['touchend', 'touchcancel'].forEach(t => main.addEventListener(t, () => { down = false; clearTimeout(timer); setTimeout(release, 250); }, { passive: true }));
+    document.addEventListener('selectionchange', () => setTimeout(release, 250));
+    // πληκτρολόγηση σε επιλογή μέσα σε μία γραμμή, όσο η σελίδα είναι ενιαία
+    page.addEventListener('input', e => { if (e.target === page) { refreshAllContinuationsAndStats(); scheduleSave(); scheduleHistory(); } });
 })();
 </script>
 </body></html>
