@@ -3200,33 +3200,34 @@ refreshAllContinuationsAndStats = (...args) => {
 };
 })();
 </script>
-<!-- Κουμπί Tab για κινητά/tablet -->
-<button type="button" id="mobile-tab-btn" class="no-print fixed z-40 px-4 py-2 rounded-full bg-blue-600 text-white text-sm font-semibold shadow-lg select-none" style="display:none; right:8px; top:64px">Tab ⇥</button>
+<!-- Κινητά/tablet: δύο γρήγορα space = Tab -->
 <script>
 (() => {
-    const btn = document.getElementById('mobile-tab-btn'), page = document.getElementById('script-page'), vv = window.visualViewport;
-    const touch = matchMedia('(pointer: coarse)');
-    const update = () => {
-        btn.style.display = touch.matches && page.contains(document.activeElement) ? 'block' : 'none';
-        // πάνω δεξιά, κάτω από τις μπάρες, μέσα στο ορατό τμήμα της οθόνης
-        const bars = [document.querySelector('header'), document.getElementById('char-ext-bar')];
-        const below = Math.max(vv ? vv.offsetTop : 0, ...bars.map(x => x ? x.getBoundingClientRect().bottom : 0));
-        btn.style.top = `${below + 8}px`;
-    };
-    // χωρίς αυτό το πάτημα θα έπαιρνε την εστίαση και θα έκλεινε το πληκτρολόγιο
-    ['pointerdown', 'mousedown'].forEach(t => btn.addEventListener(t, e => e.preventDefault()));
-    btn.addEventListener('click', () => {
-        const el = document.activeElement;
-        if (!page.contains(el)) return;
-        if (acOpen && acMode !== 'character') closeAutocomplete();
-        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', bubbles: true, cancelable: true }));
-        update();
+    if (!matchMedia('(pointer: coarse)').matches) return;
+    const page = document.getElementById('script-page');
+    let last = null;
+    const norm = t => t.replace(/\u00a0/g, ' ');
+    page.addEventListener('input', e => {
+        const el = e.target, sel = window.getSelection();
+        if (!sel.rangeCount || !String(e.inputType).startsWith('insert')) { if (e.inputType !== 'deleteContentBackward') last = null; return; }
+        const r = sel.getRangeAt(0), range = document.createRange();
+        range.selectNodeContents(el); range.setEnd(r.endContainer, r.endOffset);
+        const before = norm(range.toString()), now = Date.now();
+        // το κινητό μπορεί να κάνει το διπλό space «. », γι’ αυτό ελέγχουμε και τις δύο μορφές
+        const double = last && last.el === el && now - last.time < 500 &&
+            (before === last.before + ' ' || before === last.before.slice(0, -1) + '. ');
+        if (!double) { last = before.endsWith(' ') ? { el, before, time: now } : null; return; }
+        const base = last.before.slice(0, -1), after = el.textContent.slice(range.toString().length);
+        last = null;
+        setTimeout(() => {
+            el.textContent = base + after;
+            el.focus();
+            if (el.firstChild) sel.collapse(el.firstChild, Math.min(base.length, el.firstChild.length));
+            if (el.dataset.type === 'character') openAutocomplete(el, 'character'); else closeAutocomplete();
+            el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', bubbles: true, cancelable: true }));
+            refreshAllContinuationsAndStats(); scheduleSave(); scheduleHistory();
+        }, 0);
     });
-    document.addEventListener('focusin', () => setTimeout(update, 50));
-    document.addEventListener('focusout', () => setTimeout(update, 100));
-    vv?.addEventListener('resize', update);
-    vv?.addEventListener('scroll', update);
-    window.addEventListener('scroll', update);
 })();
 </script>
 </body></html>
