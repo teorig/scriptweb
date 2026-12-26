@@ -472,9 +472,6 @@
                 <option value="note">Σημείωση (Δεν εκτ.)</option>
             </select>
 
-            <button id="insert-dual-btn" class="hidden sm:flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 dark:bg-zinc-800 hover:bg-blue-50 dark:hover:bg-blue-950/40 text-slate-700 dark:text-zinc-200 border border-slate-200 dark:border-zinc-700 text-xs font-medium transition" title="Εισαγωγή Διπλού Διαλόγου (2 στήλες)">
-                <span class="hidden xl:inline">Διπλός</span>
-            </button>
         </div>
 
         <!-- Δεξιά: Settings, Find, Title Page, Zoom, Theme -->
@@ -1076,6 +1073,18 @@
             return String(text || '').replace(/^\s*\d+[A-ZΑ-Ω]?\s*[.)\-–—:]\s*/i, '').trim();
         }
 
+        // Σελίδες όπως στο PDF/Word, ανεξάρτητα από το πλάτος της οθόνης
+        let pageCountTimer;
+        function schedulePageCount() {
+            clearTimeout(pageCountTimer);
+            pageCountTimer = setTimeout(() => {
+                const n = Math.max(1, paginate().filter(pg => Array.isArray(pg) && pg.some(l => (l.t || '').trim() !== '')).length);
+                document.getElementById('stat-pages').textContent = n;
+                document.getElementById('stat-runtime').textContent = `~${n}'`;
+                document.getElementById('status-pages').textContent = `Σελ. ${n}`;
+            }, 300);
+        }
+
         function refreshAllContinuationsAndStats() {
             const blocks = getAllBlocks();
             const lbl = LABELS[settings.lang];
@@ -1172,6 +1181,7 @@
             });
 
             blocks.forEach(b => { b.style.marginTop = ''; delete b.dataset.pagePushed; });
+            scriptPage.style.minHeight = '';
             void scriptPage.offsetHeight;
 
             const chainStart = i => {
@@ -1196,11 +1206,9 @@
             });
 
             const pages = Math.max(1, Math.ceil(scriptPage.scrollHeight / PAGE_HEIGHT));
-            document.getElementById('stat-pages').textContent = pages;
-            document.getElementById('stat-runtime').textContent = `~${pages}'`;
+            schedulePageCount();
             document.getElementById('stat-scenes').textContent = sceneCount;
             document.getElementById('stat-words').textContent = totalWords;
-            document.getElementById('status-pages').textContent = `Σελ. ${pages}`;
             document.getElementById('status-words').textContent = `${totalWords} λέξεις`;
 
             const totalDA = dialogueWords + actionWords;
@@ -1211,6 +1219,7 @@
             document.getElementById('stat-ratio-label').textContent = `${dPct}% / ${aPct}%`;
 
             pageOverlay.innerHTML = '';
+            scriptPage.style.minHeight = `${pages * PAGE_HEIGHT}px`; // και η τελευταία σελίδα ολόκληρη
             for (let p = 2; p <= pages; p++) {
                 const breakY = (p - 1) * PAGE_HEIGHT;
                 const divider = document.createElement('div');
@@ -1547,13 +1556,6 @@
 
         document.getElementById('undo-btn').addEventListener('click', undo);
         document.getElementById('redo-btn').addEventListener('click', redo);
-        document.getElementById('insert-dual-btn').addEventListener('click', () => {
-            const target = activeBlock || getAllBlocks().slice(-1)[0];
-            const dual = createDualBlock('ΧΑΡΑΚΤΗΡΑΣ 1', '', '', 'ΧΑΡΑΚΤΗΡΑΣ 2', '', '');
-            if (target) target.after(dual); else scriptPage.appendChild(dual);
-            activeBlock = dual; updateStatusAndToolbar(dual); focusEnd(dual.querySelector('[data-role="leftChar"]'));
-            refreshAllContinuationsAndStats(); scheduleSave(); pushHistoryImmediate(); showToast('Προστέθηκε Διπλός Διάλογος.');
-        });
         elementSelect.addEventListener('change', () => { if (activeBlock) setBlockType(activeBlock, elementSelect.value); });
 
         document.getElementById('toggle-sidebar-btn').addEventListener('click', () => {
@@ -3455,7 +3457,7 @@ refreshAllContinuationsAndStats = (...args) => {
 @media (pointer: coarse) {
     #script-page, #script-page * { -webkit-user-select: text; user-select: text; }
     #editor-scroll-container { padding-bottom: 45vh; overscroll-behavior: contain; }
-    body.writing > header, body.writing > footer, body.writing > #char-ext-bar { display: none !important; }
+    body.writing > header + div, body.writing > header + div + div, body.writing > header, body.writing > footer, body.writing > #char-ext-bar { display: none !important; }
 }
 </style>
 <script>
@@ -3505,4 +3507,30 @@ refreshAllContinuationsAndStats = (...args) => {
     page.addEventListener('input', e => { if (e.target === page) { refreshAllContinuationsAndStats(); scheduleSave(); scheduleHistory(); } });
 })();
 </script>
+<style>
+/* Ξεχωριστές σελίδες στην οθόνη */
+@media screen {
+    .script-page { background-image: none !important; }
+    .page-overlay-layer { overflow: visible !important; }
+    .page-break-divider { left: -2px; right: -2px; height: 24px; margin-top: -12px; background: #e2e8f0;
+        border-top: 1px solid #94a3b8; border-bottom: 1px solid #94a3b8;
+        box-shadow: inset 0 5px 6px -4px rgba(0,0,0,.3), inset 0 -5px 6px -4px rgba(0,0,0,.2); }
+    .dark .page-break-divider { background: #09090b; border-color: #3f3f46; }
+}
+@media screen and (max-width: 640px) {
+    .page-overlay-layer { display: block !important; }
+    .page-number-marker { right: 18px; }
+    .page-cont-bottom { right: 18px; }
+    .page-cont-top { left: 18px; }
+}
+/* Μπάρες που χωράνε σε κάθε κινητό */
+@media screen and (max-width: 900px) {
+    body > header { flex-wrap: wrap; justify-content: center; row-gap: 4px; }
+    body > header > div { flex-wrap: wrap; justify-content: center; max-width: 100%; }
+    body > header div:has(> #zoom-label) { display: flex; }
+    #element-type-select { max-width: 46vw; }
+    body > footer, #char-ext-bar { flex-wrap: wrap; row-gap: 3px; }
+    #settings-popover, #file-dropdown { position: fixed; left: 8px; right: 8px; top: 48px; width: auto; max-height: 70vh; overflow-y: auto; }
+}
+</style>
 </body></html>
