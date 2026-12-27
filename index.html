@@ -3533,6 +3533,7 @@ refreshAllContinuationsAndStats = (...args) => {
     window.addEventListener('beforeinput', e => {
         if (!hosted() || !inPage()) return;
         if (!multi()) { if (!matchMedia('(pointer: coarse)').matches) unhost(); return; }
+        if (e.inputType && e.inputType.startsWith('format')) return;
         e.preventDefault(); e.stopPropagation();
         if (e.inputType.startsWith('history')) return;
         removeSelection();
