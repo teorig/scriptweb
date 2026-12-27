@@ -355,7 +355,6 @@
         .print-title-page, #print-script { display: none; }
         @media print {
             @page {
-                size: A4 portrait;
                 margin: 0;
             }
             html, body {
@@ -400,15 +399,15 @@
             .page-overlay-layer, #script-page-wrapper { display: none !important; }
             body, body > div, main, #editor-scroll-container { display: block !important; height: auto !important; overflow: visible !important; position: static !important; }
             #print-script { display: block !important; font: 12pt/12pt 'Courier Prime','Courier New',Courier,monospace; width: 100%; max-width: none; color: #000000 !important; background: #ffffff !important; margin: 0 !important; padding: 0 !important; }
-            .pp { box-sizing: border-box; width: 210mm; height: auto; min-height: 0; padding: 25.4mm 19mm 25.4mm 38.1mm; break-after: page; page-break-after: always; } .pp:last-child { break-after: auto; page-break-after: auto; }
-            .pl { white-space: pre; height: 12pt; line-height: 12pt; color: #000000 !important; } .pl.b { font-weight: 700; } .pl.u { text-decoration: underline; }
+            .pp { box-sizing: border-box; width: var(--paper-w, 8.5in); height: auto; min-height: 0; padding: 0.5in 1in 0 1.5in; break-after: page; page-break-after: always; } .pp:last-child { break-after: auto; page-break-after: auto; }
+            .pl { white-space: pre; height: 12pt; line-height: 12pt; color: #000000 !important; } .pl.b { font-weight: 700; } .pl.pn { text-align: right; margin-right: -0.25in; } .pl.u { text-decoration: underline; }
             .print-title-page.enabled {
                 box-sizing: border-box;
                 display: flex !important;
                 flex-direction: column;
                 justify-content: center;
                 align-items: center;
-                width: 210mm;
+                width: var(--paper-w, 8.5in);
                 height: 296mm;
                 padding: 25.4mm 25.4mm 25.4mm 38.1mm;
                 page-break-after: always;
@@ -491,7 +490,21 @@
                             <span>Συνέχεια σελίδων (ΣΥΝΕΧΙΖΕΤΑΙ)</span>
                             <input id="opt-page-cont" type="checkbox" checked="" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                         </label>
-                        <label class="flex items-center justify-between cursor-pointer">
+                        <label class="flex items-center justify-between gap-2">
+                            <span>Μέγεθος χαρτιού</span>
+                            <select id="opt-paper" class="rounded border border-slate-300 bg-white dark:bg-zinc-800 px-1 py-0.5">
+                                <option value="letter">US Letter</option>
+                                <option value="a4">A4</option>
+                            </select>
+                        </label>
+                        <label class="flex items-center justify-between gap-2">
+                            <span>Διάλογος σε αλλαγή σελίδας</span>
+                            <select id="opt-split" class="rounded border border-slate-300 bg-white dark:bg-zinc-800 px-1 py-0.5">
+                                <option value="move">Μεταφέρεται ολόκληρος</option>
+                                <option value="split">Κόβεται με (ΠΕΡΙΣΣ.) / (ΣΥΝΕΧ.)</option>
+                            </select>
+                        </label>
+                        <label class="hidden flex items-center justify-between cursor-pointer">
                             <span>Συνέχεια διαλόγου (ΠΕΡΙΣ.)</span>
                             <input id="opt-more-contd" type="checkbox" checked="" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                         </label>
@@ -716,7 +729,7 @@
            SCRIPT WEB — ΕΠΕΞΕΡΓΑΣΤΗΣ ΣΕΝΑΡΙΟΥ
            ===================================================================== */
 
-        const PAGE_HEIGHT = 1056;
+        let PAGE_HEIGHT = 1056;
         const PAGE_PAD_TOP = 88;
         const PAGE_PAD_BOTTOM = 88;
 
@@ -742,7 +755,7 @@
         let projects = [];
         let activeProjectId = null;
         let activeBlock = null;
-        let settings = { autoContd: true, pageCont: true, moreContd: true, lang: 'el' };
+        let settings = { splitSpeech: false, autoContd: true, pageCont: false, moreContd: true, lang: 'el' };
         let history = [];
         let historyIndex = -1;
         let historyTimer = null;
@@ -969,6 +982,7 @@
                 if (el.dataset.type === 'dual') {
                     return {
                         type: 'dual',
+                        marks: Object.fromEntries([...el.querySelectorAll('[data-role]')].map(f => [f.dataset.role, getMarks(f)])),
                         leftChar: el.querySelector('[data-role="leftChar"]')?.textContent || '',
                         leftParen: el.querySelector('[data-role="leftParen"]')?.textContent || '',
                         leftText: el.querySelector('[data-role="leftText"]')?.textContent || '',
@@ -977,7 +991,7 @@
                         rightText: el.querySelector('[data-role="rightText"]')?.textContent || ''
                     };
                 }
-                return { type: el.dataset.type || 'action', text: el.textContent || '' };
+                return { type: el.dataset.type || 'action', text: el.textContent || '', marks: getMarks(el) };
             });
         }
 
@@ -1014,8 +1028,8 @@
         function renderBlocks(blocks) {
             scriptPage.innerHTML = '';
             (blocks?.length ? blocks : [{ type: 'scene', text: '' }]).forEach(b => {
-                if (b.type === 'dual') scriptPage.appendChild(createDualBlock(b.leftChar, b.leftParen || '', b.leftText, b.rightChar, b.rightParen || '', b.rightText));
-                else scriptPage.appendChild(createBlock(b.type, b.text));
+                if (b.type === 'dual') scriptPage.appendChild(applyMarks(createDualBlock(b.leftChar, b.leftParen || '', b.leftText, b.rightChar, b.rightParen || '', b.rightText), b));
+                else scriptPage.appendChild(applyMarks(createBlock(b.type, b.text), b));
             });
             const first = scriptPage.querySelector('.script-block');
             if (first) {
@@ -1182,22 +1196,38 @@
 
             blocks.forEach(b => { b.style.marginTop = ''; delete b.dataset.pagePushed; });
             scriptPage.style.minHeight = '';
+            const caret = removePageGaps();
             void scriptPage.offsetHeight;
 
             // Οι σελίδες χωρίζονται εκεί που θα χωριστούν στο PDF/Word, σε κάθε συσκευή
             paginate();
             let lastBreak = 0;
             const breaks = [];
-            [...new Set(paginate.breaks)].forEach(head => {
-                if (!head || head === blocks[0]) return;
+            const seen = new Set();
+            paginate.breaks.forEach(br => {
+                if (!br.el || (br.el === blocks[0] && !br.split) || (!br.split && seen.has(br.el))) return;
+                seen.add(br.el);
+                const top = matchMedia(DESKTOP_PAGE).matches ? 96 : 70; // πάνω περιθώριο νέας σελίδας
+                if (br.split) { // κόψιμο μέσα στον διάλογο, όπως στο PDF
+                    const gap = insertPageGap(br);
+                    if (!gap) return;
+                    const natural = br.el.offsetTop + gap.offsetTop; // το offsetTop του κενού μετράει από τη γραμμή του
+                    const target = Math.max(natural + 140, lastBreak + PAGE_HEIGHT + top);
+                    gap.style.height = `${target - natural + 16}px`;
+                    lastBreak = target - top;
+                    breaks.push({ y: lastBreak, first: br.el, split: true });
+                    return;
+                }
+                const head = br.el;
                 const own = parseFloat(getComputedStyle(head).marginTop) || 0;
                 const natural = head.offsetTop;
-                const target = Math.max(natural + 140, lastBreak + PAGE_HEIGHT + PAGE_PAD_TOP + 36);
+                const target = Math.max(natural + 140, lastBreak + PAGE_HEIGHT + top);
                 head.style.marginTop = `${own + target - natural}px`;
                 head.dataset.pagePushed = '1';
-                lastBreak = head.offsetTop - 70;
+                lastBreak = head.offsetTop - top;
                 breaks.push({ y: lastBreak, first: head });
             });
+            restoreCaret(caret);
 
             schedulePageCount();
             document.getElementById('stat-scenes').textContent = sceneCount;
@@ -1213,7 +1243,7 @@
 
             pageOverlay.innerHTML = '';
             scriptPage.style.minHeight = `${lastBreak + PAGE_HEIGHT}px`; // και η τελευταία σελίδα ολόκληρη
-            breaks.forEach(({ y: breakY, first }, n) => {
+            breaks.forEach(({ y: breakY, first, split }, n) => {
                 const p = n + 2;
                 const divider = document.createElement('div');
                 divider.className = 'page-break-divider'; divider.style.top = `${breakY}px`;
@@ -1221,7 +1251,7 @@
                 const numEl = document.createElement('div');
                 numEl.className = 'page-number-marker'; numEl.style.top = `${breakY + 24}px`; numEl.textContent = `${p}.`;
                 pageOverlay.appendChild(numEl);
-                if (settings.pageCont && first && !['scene', 'act'].includes(first.dataset.type)) {
+                if (settings.pageCont && !split && first && !['scene', 'act'].includes(first.dataset.type)) {
                     [['page-cont-bottom', breakY - 40, lbl.continuedBottom], ['page-cont-top', breakY + 48, `${lbl.continuedTop} (${p})`]].forEach(([cls, y, text]) => {
                         const el = document.createElement('div'); el.className = cls; el.style.top = `${y}px`; el.textContent = text; pageOverlay.appendChild(el);
                     });
@@ -1441,10 +1471,14 @@
             document.getElementById('opt-auto-contd').checked = settings.autoContd;
             document.getElementById('opt-page-cont').checked = settings.pageCont;
             document.getElementById('opt-more-contd').checked = settings.moreContd;
+            document.getElementById('opt-paper').value = settings.paper || 'letter';
+            document.getElementById('opt-split').value = settings.splitSpeech ? 'split' : 'move';
             const elBtn = document.getElementById('lang-el-btn'), enBtn = document.getElementById('lang-en-btn');
             elBtn.className = `px-2 py-1 rounded-lg border text-center font-medium transition ${settings.lang === 'el' ? 'bg-blue-600 text-white border-blue-600' : 'bg-slate-100 dark:bg-zinc-800 border-slate-200 dark:border-zinc-700'}`;
             enBtn.className = `px-2 py-1 rounded-lg border text-center font-medium transition ${settings.lang === 'en' ? 'bg-blue-600 text-white border-blue-600' : 'bg-slate-100 dark:bg-zinc-800 border-slate-200 dark:border-zinc-700'}`;
         }
+        document.getElementById('opt-split').addEventListener('change', (e) => { settings.splitSpeech = e.target.value === 'split'; if (settings.splitSpeech) settings.moreContd = true; syncSettingsUI(); saveSettings(); });
+        document.getElementById('opt-paper').addEventListener('change', (e) => { settings.paper = e.target.value; saveSettings(); });
         document.getElementById('opt-auto-contd').addEventListener('change', (e) => { settings.autoContd = e.target.checked; saveSettings(); });
         document.getElementById('opt-page-cont').addEventListener('change', (e) => { settings.pageCont = e.target.checked; saveSettings(); });
         document.getElementById('opt-more-contd').addEventListener('change', (e) => { settings.moreContd = e.target.checked; saveSettings(); });
@@ -1780,9 +1814,9 @@
                 } else if (b.type === 'shot' || b.type === 'act') {
                     out += `\n${wrap(t.toLocaleUpperCase('el-GR'), 60).join('\n')}\n\n`;
                 } else if (b.type === 'character') {
-                    out += `\n${' '.repeat(22)}${t.toLocaleUpperCase('el-GR')}\n`;
+                    out += `\n${' '.repeat(25)}${t.toLocaleUpperCase('el-GR')}\n`;
                 } else if (b.type === 'parenthetical') {
-                    out += `${wrap(t, 26).map(line => ' '.repeat(16) + line).join('\n')}\n`;
+                    out += `${wrap(t, 15).map(line => ' '.repeat(15) + line).join('\n')}\n`;
                 } else if (b.type === 'dialogue') {
                     out += `${wrap(t, 35).map(line => ' '.repeat(10) + line).join('\n')}\n`;
                 } else if (b.type === 'transition') {
@@ -1795,7 +1829,25 @@
             showToast('Εξάχθηκε σε .txt');
         }
 
-        const PRINT_LINES = 54;
+        let PRINT_LINES = 54, COLS = 60, DCOL = 28;
+        // Ίδια περιθώρια (1.5" / 1" / 1" / 1") και στα δύο χαρτιά· αλλάζει ό,τι χωράει ανάμεσα
+        const PAPERS = {
+            letter: { size: 'letter', w: '8.5in', h: 'var(--paper-h, 11in)', px: 816, ph: 1056, cols: 60, lines: 54, twips: [12240, 15840] },
+            a4: { size: 'A4', w: '210mm', h: '297mm', px: 794, ph: 1123, cols: 57, lines: 58, twips: [11906, 16838] }
+        };
+        const paper = () => PAPERS[settings.paper] || PAPERS.letter;
+        function applyPaper() {
+            const P = paper();
+            PRINT_LINES = P.lines; PAGE_HEIGHT = P.ph; COLS = P.cols; DCOL = Math.floor((COLS - 3) / 2);
+            const root = document.documentElement.style;
+            Object.entries({ '--paper-w': P.w, '--paper-h': P.h, '--page-px': `${P.px}px`, '--page-ph': `${P.ph}px`, '--cols': `${COLS}ch`, '--dcol': `${DCOL}ch`, '--dgap': `${COLS - 2 * DCOL}ch` })
+                .forEach(([k, v]) => root.setProperty(k, v));
+            let st = document.getElementById('paper-style');
+            if (!st) { st = document.createElement('style'); st.id = 'paper-style'; document.body.appendChild(st); }
+            const css = `@page { size: ${P.size} portrait; margin: 0; }`;
+            if (st.textContent !== css) st.textContent = css;
+        }
+        const DESKTOP_PAGE = '(min-width: 861px) and (pointer: fine)';
         function wrap(text, width) {
             const out = [];
             String(text || '').split('\n').forEach(par => {
@@ -1813,6 +1865,7 @@
         const sentences = t => t.match(/[^.!;…?]+[.!;…?]*["»”)]*\s*/g) || [t];
 
         function paginate() {
+            applyPaper();
             const lbl = LABELS[settings.lang], units = []; let speech = null;
             const proj = typeof current === 'function' ? current() : projects.find(x => x.id === activeProjectId);
             const showNums = hasSceneNumbers(proj);
@@ -1822,26 +1875,29 @@
                 if (type === 'note' || t === '()') return;
                 if (type === 'dual') {
                     speech = null;
-                    const col = s => { const get = r => (b.querySelector(`[data-role="${s}${r}"]`)?.textContent || '').trim(); return [...wrap(up(get('Char')), 28), ...wrap(get('Paren'), 28), ...wrap(get('Text'), 28)]; };
+                    const col = s => { const get = r => (b.querySelector(`[data-role="${s}${r}"]`)?.textContent || '').trim(); return [...wrap(up(get('Char')), DCOL), ...wrap(get('Paren'), DCOL), ...wrap(get('Text'), DCOL)]; };
                     const l = col('left'), r = col('right');
-                    units.push({ el: b, type, gap: 1, lines: Array.from({ length: Math.max(l.length, r.length) }, (_, i) => ({ t: (l[i] || '').padEnd(32) + (r[i] || '') })) });
+                    units.push({ el: b, type, gap: 1, lines: Array.from({ length: Math.max(l.length, r.length) }, (_, i) => ({ t: (l[i] || '').padEnd(COLS - DCOL) + (r[i] || '') })) });
                     return;
                 }
                 if (!t) return;
                 if (type === 'character') {
                     const name = up(t) + (b.dataset.autoContd ? ' ' + b.dataset.autoContd : '');
-                    speech = { el: b, type: 'speech', gap: 1, name: up(t).replace(/\s*\(.*$/, ''), head: pad([name], 22), body: [] };
+                    speech = { el: b, type: 'speech', gap: 1, name: up(t).replace(/\s*\(.*$/, ''), head: pad([name], 25), body: [] };
                     units.push(speech);
                 } else if ((type === 'dialogue' || type === 'parenthetical') && speech) {
-                    if (type === 'parenthetical') speech.body.push({ paren: t });
-                    else sentences(t).forEach(x => speech.body.push({ say: x }));
+                    if (type === 'parenthetical') speech.body.push({ paren: t, el: b, off: 0 });
+                    else {
+                        let off = b.textContent.indexOf(t);
+                        sentences(t).forEach(x => { speech.body.push({ say: x, el: b, off }); off += x.length; });
+                    }
                 } else {
                     speech = null;
                     let lines;
-                    if (type === 'transition') lines = wrap(up(t), 60).map(x => ({ t: x.padStart(60) }));
-                    else if (type === 'centered' || type === 'act') lines = wrap(type === 'act' ? up(t) : t, 50).map(x => ({ t: ' '.repeat(Math.floor((60 - x.length) / 2)) + x, cls: type === 'act' ? 'b' : '' }));
+                    if (type === 'transition') lines = wrap(up(t), COLS).map(x => ({ t: x.padStart(COLS) }));
+                    else if (type === 'centered' || type === 'act') lines = wrap(type === 'act' ? up(t) : t, 50).map(x => ({ t: ' '.repeat(Math.floor((COLS - x.length) / 2)) + x, cls: '' }));
                     else if (type === 'dialogue') lines = pad(wrap(t, 35), 10);
-                    else if (type === 'parenthetical') lines = pad(wrap(t, 26), 16);
+                    else if (type === 'parenthetical') lines = pad(wrap(t, 15), 15);
                     else {
                         let lineText = t;
                         if (type === 'scene') {
@@ -1849,46 +1905,53 @@
                             lineText = stripLeadingSceneNumber(t);
                             if (showNums) lineText = `${pSceneNum}. ${lineText}`;
                         }
-                        lines = pad(wrap(type === 'scene' || type === 'shot' ? up(lineText) : lineText, 60), 0, type === 'scene' || type === 'shot' ? 'b' : '');
+                        lines = pad(wrap(type === 'scene' || type === 'shot' ? up(lineText) : lineText, COLS), 0, '');
                     }
                     units.push({ el: b, type, gap: 1, lines, text: t });
                 }
             });
-            const speechLines = parts => { const out = []; let buf = ''; const flush = () => { if (buf) out.push(...pad(wrap(buf, 35), 10)); buf = ''; }; parts.forEach(p => { if (p.say) buf += p.say; else { flush(); out.push(...pad(wrap(p.paren, 26), 16)); } }); flush(); return out; };
+            const speechLines = parts => { const out = []; let buf = ''; const flush = () => { if (buf) out.push(...pad(wrap(buf, 35), 10)); buf = ''; }; parts.forEach(p => { if (p.say) buf += p.say; else { flush(); out.push(...pad(wrap(p.paren, 15), 15)); } }); flush(); return out; };
             units.forEach(u => { if (u.type === 'speech') u.lines = [...u.head, ...speechLines(u.body)]; });
             const pages = [[]], cur = () => pages[pages.length - 1];
             paginate.breaks = [];
             let unitEl = null;
-            const newPage = (midScene) => { paginate.breaks.push(unitEl); const cont = midScene && settings.pageCont; if (cont) cur().push({ t: '' }, { t: lbl.continuedBottom.padStart(60) }); pages.push([]); if (cont) cur().push({ t: lbl.continuedTop }, { t: '' }); };
+            const newPage = (midScene, at) => { paginate.breaks.push(at || { el: unitEl }); const cont = midScene && settings.pageCont; if (cont) cur().push({ t: '' }, { t: lbl.continuedBottom.padStart(COLS) }); pages.push([]); if (cont) cur().push({ t: lbl.continuedTop }, { t: '' }); };
             for (let i = 0; i < units.length; i++) {
-                const u = units[i], gap = cur().length ? u.gap : 0, room = PRINT_LINES - cur().length - gap;
+                const u = units[i], gap = cur().length ? u.gap : 0, room = PRINT_LINES - (settings.pageCont ? 2 : 0) - cur().length - gap;
                 unitEl = u.el;
-                const keep = ['scene', 'shot', 'act'].includes(u.type) && units[i + 1] ? Math.min(units[i + 1].lines.length, 3) + 1 : 0;
+                // η επικεφαλίδα μένει μαζί με ολόκληρη την επόμενη ενότητα
+                const next = ['scene', 'shot', 'act'].includes(u.type) && units[i + 1] ? units[i + 1].lines.length + 1 : 0;
+                // με κομμένο διάλογο αρκεί να χωράει η αρχή του κάτω από την επικεφαλίδα
+                const need = settings.splitSpeech && next && units[i + 1].type === 'speech' ? Math.min(next, 5) : next;
+                const keep = u.lines.length + need <= PRINT_LINES - 5 ? need : 0;
+                // διάλογος και δράση δεν κόβονται (όπως στην οθόνη), εκτός αν δεν χωράνε σε ολόκληρη σελίδα
+                const tooLong = u.lines.length > PRINT_LINES - 5;
                 if (u.lines.length + keep <= room) { if (gap) cur().push({ t: '' }); cur().push(...u.lines); continue; }
-                if (u.type === 'speech') {
+                if (u.type === 'speech' && (tooLong || settings.splitSpeech)) {
                     let k = u.body.length - 1;
                     while (k > 0 && u.head.length + speechLines(u.body.slice(0, k)).length + 1 > room) k--;
-                    if (k > 0 && u.body[k - 1].say && speechLines(u.body.slice(0, k)).length >= 1) {
+                    if (k > 0 && u.body[k - 1].say && speechLines(u.body.slice(0, k)).length >= (tooLong ? 1 : 2)) {
                         if (gap) cur().push({ t: '' }); cur().push(...u.head, ...speechLines(u.body.slice(0, k)));
-                        if (settings.moreContd) cur().push(...pad([lbl.more], 22));
-                        newPage(false); const head = pad([u.name + ' ' + lbl.contd], 22);
+                        if (settings.moreContd) cur().push(...pad([lbl.more], 25));
+                        newPage(false, { el: u.body[k].el, off: u.body[k].off, split: true, more: settings.moreContd ? lbl.more : '', name: u.name + ' ' + lbl.contd });
+                        const head = pad([u.name + ' ' + lbl.contd], 25);
                         units[i] = { ...u, head, body: u.body.slice(k), lines: [...head, ...speechLines(u.body.slice(k))] }; i--; continue;
                     }
                 }
-                if (u.type === 'action' && room >= 2) {
+                if (u.type === 'action' && tooLong && room >= 2) {
                     const parts = sentences(u.text); let k = parts.length - 1;
-                    while (k > 0 && wrap(parts.slice(0, k).join(''), 60).length > room) k--;
-                    if (k > 0 && wrap(parts.slice(0, k).join(''), 60).length >= 2) {
-                        if (gap) cur().push({ t: '' }); cur().push(...pad(wrap(parts.slice(0, k).join(''), 60), 0));
+                    while (k > 0 && wrap(parts.slice(0, k).join(''), COLS).length > room) k--;
+                    if (k > 0 && wrap(parts.slice(0, k).join(''), COLS).length >= 2) {
+                        if (gap) cur().push({ t: '' }); cur().push(...pad(wrap(parts.slice(0, k).join(''), COLS), 0));
                         newPage(true); const rest = parts.slice(k).join('');
-                        units[i] = { ...u, text: rest, lines: pad(wrap(rest, 60), 0) }; i--; continue;
+                        units[i] = { ...u, text: rest, lines: pad(wrap(rest, COLS), 0) }; i--; continue;
                     }
                 }
-                if (cur().length > 2) { newPage(!['scene', 'act'].includes(u.type)); i--; continue; }
-                const space = PRINT_LINES - cur().length; cur().push(...u.lines.slice(0, space));
+                if (cur().length > 2 || (cur().length && !tooLong)) { newPage(!['scene', 'act'].includes(u.type)); i--; continue; }
+                const space = PRINT_LINES - (settings.pageCont ? 2 : 0) - cur().length; cur().push(...u.lines.slice(0, space));
                 if (u.lines.length > space) { units[i] = { ...u, type: 'rest', lines: u.lines.slice(space) }; newPage(true); i--; }
             }
-            return pages;
+            return styleLines(pages);
         }
 
         function renderPrintDocument() {
@@ -1921,8 +1984,8 @@
             }
             pages.forEach((lines, n) => {
                 const page = document.createElement('div'); page.className = 'pp';
-                const number = n ? `${n + 1}.`.padStart(60) : '';
-                [{ t: number }, { t: '' }, ...lines].forEach(l => { const d = document.createElement('div'); d.className = 'pl ' + (l.cls || ''); d.textContent = l.t; page.appendChild(d); });
+                const number = n ? `${n + 1}.` : '';
+                [{ t: number, cls: 'pn' }, { t: '' }, { t: '' }, ...lines].forEach(l => { const d = document.createElement('div'); d.className = 'pl ' + (l.cls || ''); d.textContent = l.t; if (l.runs) d.replaceChildren(...l.runs.map(([t, k]) => markedNode(t, k))); page.appendChild(d); });
                 root.appendChild(page);
             });
         }
@@ -2325,7 +2388,7 @@ async function writeProjectToHandle(p, handle) {
     const data = JSON.stringify({
         id: p.id, title: p.title, subtitle: p.subtitle, author: p.author,
         contact: p.contact, includeTitlePage: p.includeTitlePage !== false,
-        credit: p.credit, showSceneNumbers: !!p.showSceneNumbers,
+        credit: p.credit, showSceneNumbers: !!p.showSceneNumbers, layout: { ...settings },
         updatedAt: Date.now(), blocks: p.blocks
     }, null, 2);
     const w = await handle.createWritable();
@@ -2343,7 +2406,7 @@ async function saveFile(forceSaveAs = false) {
     const payload = JSON.stringify({
         id: p.id, title: p.title, subtitle: p.subtitle, author: p.author,
         contact: p.contact, includeTitlePage: p.includeTitlePage !== false,
-        credit: p.credit, showSceneNumbers: !!p.showSceneNumbers,
+        credit: p.credit, showSceneNumbers: !!p.showSceneNumbers, layout: { ...settings },
         updatedAt: Date.now(), blocks: p.blocks
     }, null, 2);
 
@@ -2400,6 +2463,7 @@ async function openSenarioFile(fileOrHandle) {
         const file = isHandle ? await fileOrHandle.getFile() : fileOrHandle;
         const p = JSON.parse(await file.text());
         if (!Array.isArray(p.blocks)) throw 0;
+        if (p.layout) { Object.assign(settings, { splitSpeech: false }, p.layout); syncSettingsUI(); }
         p.id = 'proj_' + Date.now();
         p.fileName = file.name || 'senario.senario';
         p.title = String(p.title || p.fileName.replace(/\.senario$/i, '') || 'ΧΩΡΙΣ ΤΙΤΛΟ').replace(/[<>]/g, '');
@@ -2486,14 +2550,21 @@ function zip(files) {
 const x = s => String(s).replace(/[\x00-\x08\x0b-\x1f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const STY = { scene:['Scene Heading',0,0,240,'<w:keepNext/>','<w:b/><w:caps/>'], action:['Action',0,0,240], character:['Character',3168,0,240,'<w:keepNext/>','<w:caps/>'], parenthetical:['Parenthetical',2304,3023,0,'<w:keepNext/>'], dialogue:['Dialogue',1440,2591,0], transition:['Transition',0,0,240,'<w:jc w:val="right"/>','<w:caps/>'], shot:['Shot',0,0,240,'<w:keepNext/>','<w:caps/>'], centered:['Centered',0,0,240,'<w:jc w:val="center"/>'], act:['Act',0,0,240,'<w:keepNext/><w:jc w:val="center"/>','<w:b/><w:caps/><w:u w:val="single"/>'] };
 const para = (type, text) => `<w:p><w:pPr><w:pStyle w:val="${type}"/></w:pPr><w:r><w:t xml:space="preserve">${x(text)}</w:t></w:r></w:p>`;
+const wordOrder = xml => [
+    ['rPr', ['rFonts', 'b', 'i', 'caps', 'strike', 'color', 'sz', 'szCs', 'u']],
+    ['pPr', ['pStyle', 'keepNext', 'pageBreakBefore', 'spacing', 'ind', 'jc']]
+].reduce((out, [tag, order]) => out.replace(new RegExp(`<w:${tag}>(.*?)</w:${tag}>`, 'g'), (_, inner) => {
+    const rank = e => order.indexOf(e.match(/^<w:(\w+)/)[1]);
+    return `<w:${tag}>${(inner.match(/<w:[^>]*\/>/g) || []).sort((a, b) => rank(a) - rank(b)).join('')}</w:${tag}>`;
+}), xml);
+
 function exportDocx() {
     const p = current(), W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
-    const linePara = (text, cls = '', pageBreakBefore = false) => {
+    const linePara = (text, cls = '', pageBreakBefore = false, runs = null) => {
         const pb = pageBreakBefore ? '<w:pageBreakBefore/>' : '';
-        const b = cls.includes('b') ? '<w:b/>' : '';
-        const u = cls.includes('u') ? '<w:u w:val="single"/>' : '';
-        const rPr = `<w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="24"/><w:szCs w:val="24"/>${b}${u}</w:rPr>`;
-        return `<w:p><w:pPr>${pb}<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="exact"/></w:pPr><w:r>${rPr}<w:t xml:space="preserve">${x(text)}</w:t></w:r></w:p>`;
+        const run = ([t, k]) => `<w:r><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/>${k.includes('b') ? '<w:b/>' : ''}${k.includes('i') ? '<w:i/>' : ''}${k.includes('s') ? '<w:strike/>' : ''}<w:sz w:val="24"/><w:szCs w:val="24"/>${k.includes('u') ? '<w:u w:val="single"/>' : ''}</w:rPr><w:t xml:space="preserve">${x(t)}</w:t></w:r>`;
+        const num = cls === 'pn';
+        return `<w:p><w:pPr>${pb}<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="exact"/>${num ? '<w:ind w:right="-360"/><w:jc w:val="right"/>' : ''}</w:pPr>${(runs || [[text, '']]).map(run).join('')}</w:p>`;
     };
 
     let body = '';
@@ -2508,7 +2579,6 @@ function exportDocx() {
                 body += `<w:p><w:pPr><w:jc w:val="left"/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">${x(line)}</w:t></w:r></w:p>`;
             });
         }
-        body += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
     }
 
     let pages = [];
@@ -2535,10 +2605,10 @@ function exportDocx() {
     }
 
     pages.forEach((lines, n) => {
-        const number = n ? `${n + 1}.`.padStart(60) : '';
-        const pageLines = [{ t: number }, { t: '' }, ...lines];
+        const number = n ? `${n + 1}.` : '';
+        const pageLines = [{ t: number, cls: 'pn' }, { t: '' }, { t: '' }, ...lines];
         pageLines.forEach((l, li) => {
-            body += linePara(l.t || '', l.cls || '', n > 0 && li === 0);
+            body += linePara(l.t || '', l.cls || '', li === 0 && (n > 0 || p.includeTitlePage !== false), l.runs);
         });
     });
 
@@ -2548,7 +2618,7 @@ function exportDocx() {
         '_rels/.rels': `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="${O}/officeDocument" Target="word/document.xml"/></Relationships>`,
         'word/_rels/document.xml.rels': `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="${O}/styles" Target="styles.xml"/></Relationships>`,
         'word/styles.xml': `<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="exact"/></w:pPr></w:pPrDefault></w:docDefaults></w:styles>`,
-        'word/document.xml': `<w:document ${W}><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1077" w:bottom="1440" w:left="2160" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`
+        'word/document.xml': `<w:document ${W}><w:body>${wordOrder(body)}<w:sectPr><w:pgSz w:w="${paper().twips[0]}" w:h="${paper().twips[1]}"/><w:pgMar w:top="720" w:right="1440" w:bottom="1080" w:left="2160" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`
     }));
 }
 
@@ -2563,31 +2633,7 @@ function showSpecsModal() {
                 <button id="specs-x" class="px-2 py-0.5 rounded hover:bg-slate-100 dark:hover:bg-zinc-800">✕</button>
             </div>
             <div class="overflow-x-auto max-h-[65vh]">
-                <table class="w-full text-left border-collapse text-[11px]">
-                    <thead>
-                        <tr class="bg-slate-100 dark:bg-zinc-800 border-b border-slate-300 dark:border-zinc-700">
-                            <th class="p-2 font-semibold">Στοιχείο / Παράμετρος</th>
-                            <th class="p-2 font-semibold">PDF / Εκτύπωση</th>
-                            <th class="p-2 font-semibold">Word (.docx)</th>
-                            <th class="p-2 font-semibold">.txt</th>
-                            <th class="p-2 font-semibold">.fountain</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-200 dark:divide-zinc-800">
-                        <tr><td class="p-2 font-medium">Μέγεθος Σελίδας</td><td class="p-2">A4 (210 × 297 mm)</td><td class="p-2">A4 (11906 × 16838 twips)</td><td class="p-2">Απλό κείμενο</td><td class="p-2">Απλό κείμενο</td></tr>
-                        <tr><td class="p-2 font-medium">Περιθώρια (Π / Δ / Κ / Α)</td><td class="p-2">25.4 / 25.4 / 25.4 / 38.1 mm<br><span class="opacity-70">(1.0" / 1.0" / 1.0" / 1.5")</span></td><td class="p-2">1440 / 1440 / 1440 / 2160 twips<br><span class="opacity-70">(1.0" / 1.0" / 1.0" / 1.5")</span></td><td class="p-2">—</td><td class="p-2">—</td></tr>
-                        <tr><td class="p-2 font-medium">Γραμματοσειρά</td><td class="p-2">Courier Prime, 12pt</td><td class="p-2">Courier New, 12pt (sz: 24)</td><td class="p-2">Monospace</td><td class="p-2">Monospace</td></tr>
-                        <tr><td class="p-2 font-medium">Διάστιχο</td><td class="p-2">Μονό, 12pt/12pt</td><td class="p-2">Μονό, line=240 (exact), after=0</td><td class="p-2">1 γραμμή</td><td class="p-2">1 γραμμή</td></tr>
-                        <tr><td class="p-2 font-medium">Γραμμές / Σελίδα</td><td class="p-2">54 γραμμές (PRINT_LINES)</td><td class="p-2">Αυτόματα (~54–55)</td><td class="p-2">—</td><td class="p-2">—</td></tr>
-                        <tr><td class="p-2 font-medium">Επικεφαλίδα Σκηνής</td><td class="p-2">0 κενά, πλάτος 60 χαρ., Bold, Κεφαλαία</td><td class="p-2">left: 0, before: 240, Bold, Caps, keepNext</td><td class="p-2">0 κενά, wrap 60 χαρ.</td><td class="p-2">Forced (.) + κενή πριν/μετά</td></tr>
-                        <tr><td class="p-2 font-medium">Δράση (Action)</td><td class="p-2">0 κενά, πλάτος 60 χαρ.</td><td class="p-2">left: 0, before: 240</td><td class="p-2">0 κενά, wrap 60 χαρ.</td><td class="p-2">Forced (!) όπου χρειάζεται</td></tr>
-                        <tr><td class="p-2 font-medium">Χαρακτήρας</td><td class="p-2">22 κενά, Κεφαλαία</td><td class="p-2">left: 3168 twips (2.2"), before: 240, Caps, keepNext</td><td class="p-2">22 κενά</td><td class="p-2">Forced (@) + Κεφαλαία</td></tr>
-                        <tr><td class="p-2 font-medium">Παρενθετική</td><td class="p-2">16 κενά, πλάτος 26 χαρ.</td><td class="p-2">left: 2304, right: 3023 twips, keepNext</td><td class="p-2">16 κενά, wrap 26 χαρ.</td><td class="p-2">(κείμενο)</td></tr>
-                        <tr><td class="p-2 font-medium">Διάλογος</td><td class="p-2">10 κενά, πλάτος 35 χαρ.</td><td class="p-2">left: 1440 (1.0"), right: 2591 (1.8") twips</td><td class="p-2">10 κενά, wrap 35 χαρ.</td><td class="p-2">Κάτω από @ΧΑΡΑΚΤΗΡΑ</td></tr>
-                        <tr><td class="p-2 font-medium">Μετάβαση</td><td class="p-2">Στοίχιση δεξιά (60 χαρ.), Κεφαλαία</td><td class="p-2">jc: right, before: 240, Caps</td><td class="p-2">padStart(60)</td><td class="p-2">&gt; ΚΕΙΜΕΝΟ</td></tr>
-                        <tr><td class="p-2 font-medium">Διπλός Διάλογος</td><td class="p-2">2 στήλες × 28 χαρ. (padEnd 32)</td><td class="p-2">Πίνακας 2 × 4535 twips</td><td class="p-2">Απλή λίστα 2 γραμμών</td><td class="p-2">@ΧΑΡ1 ... / @ΧΑΡ2 ^</td></tr>
-                    </tbody>
-                </table>
+                <table class="w-full text-left text-xs border-collapse"><tbody><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Στοιχείο</td><td class="p-2 font-medium">PDF / Εκτύπωση και Word</td><td class="p-2 font-medium">.txt / .fountain</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Χαρτί</td><td class="p-2">US Letter 8.5×11 in ή A4 210×297 mm</td><td class="p-2">Χωρίς σελίδες</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Περιθώρια</td><td class="p-2">Αριστερά 1.5″ · δεξιά, πάνω, κάτω 1″</td><td class="p-2">—</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Γραμματοσειρά</td><td class="p-2">Courier 12pt, 6 γραμμές ανά ίντσα</td><td class="p-2">Απλό κείμενο</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Γραμμές ανά σελίδα</td><td class="p-2">Letter: έως 54 · A4: έως 58</td><td class="p-2">—</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Πλάτος δράσης και σκηνής</td><td class="p-2">Letter: 60 χαρ. · A4: 57 χαρ.</td><td class="p-2">60 χαρ. (.txt)</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Χαρακτήρας</td><td class="p-2">25 χαρ. εσοχή (4.0″ από την άκρη)</td><td class="p-2">25 κενά / @</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Παρενθετική</td><td class="p-2">15 χαρ. εσοχή (3.0″), πλάτος 15</td><td class="p-2">15 κενά / ( )</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Διάλογος</td><td class="p-2">10 χαρ. εσοχή (2.5″), πλάτος 35</td><td class="p-2">10 κενά / κάτω από τον χαρακτήρα</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Μετάβαση</td><td class="p-2">Δεξιά στοίχιση</td><td class="p-2">Δεξιά / &gt;</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Διπλός διάλογος</td><td class="p-2">Letter: 2×28 χαρ. · A4: 2×27 χαρ.</td><td class="p-2">Λίστα / ^</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Αλλαγή σελίδας</td><td class="p-2">Διάλογος: μεταφέρεται ολόκληρος ή κόβεται σε τέλος πρότασης με (ΠΕΡΙΣΣ.)/(ΣΥΝΕΧ.), κατ’ επιλογή. Δράση: μεταφέρεται ολόκληρη</td><td class="p-2">—</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Word</td><td class="p-2">Γραμμές με κενά, όχι στυλ σεναρίου</td><td class="p-2">—</td></tr></tbody></table>
             </div>
             <div class="mt-3 flex justify-end">
                 <button id="specs-close" class="px-3.5 py-1.5 rounded-lg bg-blue-600 text-white font-medium">Κλείσιμο</button>
@@ -2757,7 +2803,7 @@ async function saveToGoogleDrive() {
     const payload = JSON.stringify({
         id: p.id, title: p.title, subtitle: p.subtitle, author: p.author,
         contact: p.contact, includeTitlePage: p.includeTitlePage !== false,
-        credit: p.credit, showSceneNumbers: !!p.showSceneNumbers,
+        credit: p.credit, showSceneNumbers: !!p.showSceneNumbers, layout: { ...settings },
         updatedAt: Date.now(), blocks: p.blocks
     }, null, 2);
 
@@ -2917,6 +2963,9 @@ fileDropdown.className = 'hidden absolute left-0 mt-1.5 w-60 bg-white dark:bg-zi
             }
         });
     }],
+    'sep',
+    ['Δείγμα σεναρίου (Ελληνικά)', () => openSample('el')],
+    ['Sample script (English)', () => openSample('en')],
     'sep',
     ['Εξαγωγή Word (.docx)', exportDocx],
     ['Εξαγωγή PDF / Εκτύπωση', prepareAndPrint],
@@ -3236,9 +3285,9 @@ refreshAllContinuationsAndStats = (...args) => {
         const base = last.before.slice(0, -1), after = el.textContent.slice(range.toString().length);
         last = null;
         setTimeout(() => {
-            el.textContent = base + after;
+            { const m = getMarks(el); el.textContent = base + after; applyMarks(el, { marks: m.filter(x => x[1] <= base.length) }); }
             el.focus();
-            if (el.firstChild) sel.collapse(el.firstChild, Math.min(base.length, el.firstChild.length));
+            sel.collapse(...textPosition(el, base.length));
             if (el.dataset.type === 'character') openAutocomplete(el, 'character'); else closeAutocomplete();
             el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', bubbles: true, cancelable: true }));
             refreshAllContinuationsAndStats(); scheduleSave(); scheduleHistory();
@@ -3270,7 +3319,7 @@ refreshAllContinuationsAndStats = (...args) => {
     const multi = () => hosted() && inPage() && !sel().isCollapsed && !(fieldOf(sel().anchorNode) && fieldOf(sel().anchorNode) === fieldOf(sel().focusNode));
     const caretAt = (el, n) => {
         page.removeAttribute('contenteditable'); el.focus();
-        if (el.firstChild) sel().collapse(el.firstChild, Math.min(n, el.firstChild.length)); else sel().collapse(el, 0);
+        sel().collapse(...textPosition(el, n));
         activeBlock = blockOf(el); updateStatusAndToolbar(activeBlock); closeAutocomplete();
     };
     const save = () => { refreshAllContinuationsAndStats(); scheduleSave(); pushHistoryImmediate(); };
@@ -3296,7 +3345,7 @@ refreshAllContinuationsAndStats = (...args) => {
         list.forEach(p => {
             if (whole.has(p.block)) { if (!done.has(p.block)) items.push(all[blocks.indexOf(p.block)]); done.add(p.block); return; }
             const text = p.el.textContent.slice(p.from, p.to);
-            if (text || !p.role) items.push({ type: typeOf(p), text });
+            if (text || !p.role) items.push({ type: typeOf(p), text, marks: sliceMarks(getMarks(p.el), p.from, p.to) });
         });
         const plain = items.map((b, i) => {
             const t = b.type === 'dual' ? [b.leftChar, b.leftParen, b.leftText, '', b.rightChar, b.rightParen, b.rightText].join('\n') : b.text;
@@ -3312,18 +3361,18 @@ refreshAllContinuationsAndStats = (...args) => {
         const plainEnd = p => !p.role; // απλή γραμμή, όχι πεδίο διπλού
         const head = whole.has(first.block) ? '' : first.el.textContent.slice(0, first.from);
         const tail = whole.has(last.block) ? '' : last.el.textContent.slice(last.to);
+        const cut = (el, from, to) => { const r = document.createRange(); r.setStart(...textPosition(el, from)); r.setEnd(...textPosition(el, to)); r.deleteContents(); };
         let keep = whole.has(first.block) ? null : first.el, at = head.length;
-        if (plainEnd(first) && plainEnd(last) && first !== last) {
-            keep = head ? first.el : last.el; keep.textContent = head + tail;
-            (head ? last : first).el.remove();
-        }
+        const merged = plainEnd(first) && plainEnd(last) && first !== last;
         list.forEach(p => {
             if (whole.has(p.block)) return;
-            const merged = plainEnd(first) && plainEnd(last) && first !== last;
-            if (merged && (p === first || p === last)) return;
-            if (p.role || p === first || p === last) p.el.textContent = p.el.textContent.slice(0, p.from) + p.el.textContent.slice(p.to);
+            if (p.role || p === first || p === last) cut(p.el, p.from, p.to);
             else p.el.remove();
         });
+        if (merged) {
+            keep = head ? first.el : last.el;
+            if (head) { first.el.append(...last.el.childNodes); last.el.remove(); } else first.el.remove();
+        }
         if (!keep?.isConnected) { keep = last.el.isConnected && !whole.has(last.block) ? last.el : null; at = 0; }
         if (!keep) { keep = createBlock('action', ''); first.block.isConnected ? first.block.before(keep) : page.appendChild(keep); }
         whole.forEach(d => d.remove());
@@ -3331,7 +3380,7 @@ refreshAllContinuationsAndStats = (...args) => {
         caretAt(keep, at);
         save();
     };
-    const build = b => b.type === 'dual' ? createDualBlock(...ROLES.map(k => b[k])) : createBlock(b.type, b.text);
+    const build = b => applyMarks(b.type === 'dual' ? createDualBlock(...ROLES.map(k => b[k])) : createBlock(b.type, b.text), b);
     const paste = dt => {
         let items = null;
         try { items = JSON.parse(dt.getData(MIME) || 'null'); } catch (err) { items = null; }
@@ -3340,7 +3389,11 @@ refreshAllContinuationsAndStats = (...args) => {
         const field = fieldOf(sel().anchorNode); if (!field) return;
         const oneLine = items ? items.length === 1 && items[0].type !== 'dual' : !text.trim().includes('\n');
         if (oneLine || !field.classList.contains('script-block')) {
-            document.execCommand('insertText', false, (oneLine && items ? items[0].text : text).replace(/\s*\n\s*/g, ' '));
+            if (oneLine && items?.[0].marks?.length) {
+                const box = document.createElement('div');
+                box.append(...segments(items[0].text, items[0].marks).map(([t, k]) => markedNode(t, k)));
+                document.execCommand('insertHTML', false, box.innerHTML);
+            } else document.execCommand('insertText', false, (oneLine && items ? items[0].text : text).replace(/\s*\n\s*/g, ' '));
             return;
         }
         if (!items) items = parseFountainText(text, 'paste.txt').blocks;
@@ -3350,9 +3403,10 @@ refreshAllContinuationsAndStats = (...args) => {
         const before = document.createRange(); before.selectNodeContents(field); before.setEnd(r.startContainer, r.startOffset);
         const head = before.toString(), tail = field.textContent.slice(head.length), type = field.dataset.type;
         const nodes = items.map(build);
-        if (head) nodes.unshift(createBlock(type, head));
+        const marks = getMarks(field), length = field.textContent.length;
+        if (head) nodes.unshift(applyMarks(createBlock(type, head), { marks: sliceMarks(marks, 0, head.length) }));
         const end = nodes[nodes.length - 1];
-        if (tail) nodes.push(createBlock(type, tail));
+        if (tail) nodes.push(applyMarks(createBlock(type, tail), { marks: sliceMarks(marks, head.length, length) }));
         field.replaceWith(...nodes);
         const target = end.dataset.type === 'dual' ? end.querySelector('[data-role="rightText"]') : end;
         caretAt(target, target.textContent.length);
@@ -3383,9 +3437,10 @@ refreshAllContinuationsAndStats = (...args) => {
     ['copy', 'cut', 'paste'].forEach(type => window.addEventListener(type, e => {
         if (!inPage()) return;
         if (type === 'paste') { e.preventDefault(); e.stopPropagation(); paste(e.clipboardData); return; }
-        if (!multi()) return;
+        if (sel().isCollapsed) return;
+        const many = multi();
         e.preventDefault(); e.stopPropagation(); copyData(e.clipboardData);
-        if (type === 'cut') removeSelection();
+        if (type === 'cut') many ? removeSelection() : document.execCommand('delete');
     }, true));
 
     window.addEventListener('beforeinput', e => {
@@ -3538,4 +3593,318 @@ refreshAllContinuationsAndStats = (...args) => {
     #settings-popover, #file-dropdown { position: fixed; left: 8px; right: 8px; top: 48px; width: auto; max-height: 70vh; overflow-y: auto; }
 }
 </style>
+<style>
+/* Υπολογιστής: σελίδα US Letter, Courier 12pt, 6 γραμμές/ίντσα, ίδιες εσοχές με το PDF */
+@media screen and (min-width: 861px) and (pointer: fine) {
+    #script-page-wrapper { width: var(--page-px, 816px); max-width: none; }
+    #script-page { width: var(--page-px, 816px); max-width: none; min-height: var(--page-ph, 1056px); padding: 96px 96px 96px 144px; font-size: 16px; line-height: 16px; }
+    #script-page > .script-block, #script-page > .el-dual { box-sizing: border-box; width: var(--cols, 60ch); margin: 16px 0 0; padding: 0; line-height: 16px; min-height: 16px; }
+    #script-page > :first-child { margin-top: 0; }
+    #script-page > .el-character { padding-left: 25ch; }
+    #script-page > .el-dialogue { margin-top: 0; padding-left: 10ch; width: 45ch; }
+    #script-page > .el-parenthetical { margin-top: 0; padding-left: 15ch; width: 30ch; }
+    #script-page > .el-dual { grid-template-columns: repeat(2, var(--dcol, 28ch)); gap: var(--dgap, 4ch); border: 0; }
+    #script-page .el-dual [data-role] { margin: 0; padding: 0; line-height: 16px; font-size: 16px; }
+}
+</style>
+<!-- Δείγματα σεναρίου (πρωτότυπα κείμενα) -->
+<script>
+const SAMPLES = {
+en: ['Sample Script', `Title: THE LAST FERRY
+Credit: Written by
+Author: ScriptWeb
+Contact: hello@example.com
+
+!FADE IN:
+
+.EXT. HARBOR - DAY
+
+Action describes only what we see and hear, in the present tense. Keep paragraphs to four lines or fewer.
+
+NORA (30s) runs along the pier, a suitcase banging against her knee. A ferry HORN sounds.
+
+@NORA
+Wait! Please, one more passenger!
+
+@TICKET CLERK
+(not looking up)
+The gate is closed.
+
+.INT. TICKET OFFICE - CONTINUOUS
+
+A new location gets a new scene heading. Nora slaps a crumpled note on the counter.
+
+@NORA
+My sister gets married at noon.
+
+@TICKET CLERK
+Then she gets married without you.
+
+@NORA ^
+Then you can tell her yourself.
+
+.INTERCUT - TICKET OFFICE / CHURCH - DAY
+
+@LENA (V.O.)
+Where are you? Everyone is asking.
+
+@NORA
+(into phone)
+Negotiating.
+
+@CAPTAIN (O.S.)
+Who is shouting in my office?
+
+!LATER
+
+The clerk slides a ticket across the counter.
+
+!MONTAGE:
+
+!- Nora leaps the gate.
+
+!- The suitcase bursts open.
+
+!- A seagull steals one shoe.
+
+!END MONTAGE.
+
+A sign on the ramp reads: "NO RUNNING."
+
+> CUT TO:
+
+.EXT. FERRY DECK - NIGHT - FLASHBACK
+
+Two girls share one coat at the railing.
+
+@YOUNG LENA
+Promise you will never be late for me.
+
+@YOUNG NORA
+(crossing her heart)
+Never.
+
+!END FLASHBACK.
+
+> FADE OUT.
+
+> THE END <
+`],
+el: ['Δείγμα Σεναρίου', `Title: ΤΟ ΤΕΛΕΥΤΑΙΟ ΠΛΟΙΟ
+Credit: Σενάριο
+Author: ScriptWeb
+Contact: geia@example.gr
+
+!FADE IN:
+
+.ΕΞΩΤ. ΛΙΜΑΝΙ ΤΟΥ ΠΕΙΡΑΙΑ - ΜΕΡΑ
+
+Η δράση περιγράφει μόνο ό,τι βλέπουμε και ακούμε, σε χρόνο ενεστώτα. Κάθε παράγραφος έχει έως τέσσερις γραμμές.
+
+Η ΕΛΕΝΗ (30) τρέχει στην προβλήτα, με τη βαλίτσα να χτυπάει στο γόνατό της. Ακούγεται η ΚΟΡΝΑ του πλοίου.
+
+@ΕΛΕΝΗ
+Περιμένετε! Έναν επιβάτη ακόμα!
+
+@ΥΠΑΛΛΗΛΟΣ
+(χωρίς να σηκώσει το βλέμμα)
+Η πόρτα έκλεισε.
+
+.ΕΣΩΤ. ΕΚΔΟΤΗΡΙΟ - ΣΥΝΕΧΕΙΑ
+
+Νέος χώρος, νέα επικεφαλίδα σκηνής. Η Ελένη κοπανάει ένα τσαλακωμένο εικοσάευρο στον πάγκο.
+
+@ΕΛΕΝΗ
+Η αδελφή μου παντρεύεται στη Σύρο το μεσημέρι.
+
+@ΥΠΑΛΛΗΛΟΣ
+Τότε θα παντρευτεί χωρίς εσένα.
+
+@ΕΛΕΝΗ ^
+Τότε να της το πεις εσύ.
+
+.INTERCUT - ΕΚΔΟΤΗΡΙΟ / ΕΚΚΛΗΣΙΑ - ΜΕΡΑ
+
+@ΜΑΡΙΑ (Φ.Ε.)
+Πού είσαι; Όλοι ρωτάνε.
+
+@ΕΛΕΝΗ
+(στο κινητό)
+Διαπραγματεύομαι.
+
+@ΚΑΠΕΤΑΝ ΜΑΝΩΛΗΣ (Ε.Π.)
+Ποιος φωνάζει στο γραφείο μου;
+
+!ΑΡΓΟΤΕΡΑ
+
+Ο υπάλληλος σπρώχνει ένα εισιτήριο πάνω στον πάγκο.
+
+!MONTAGE:
+
+!- Η Ελένη πηδάει την μπάρα.
+
+!- Η βαλίτσα ανοίγει στη μέση.
+
+!- Ένας γλάρος τής κλέβει το ένα παπούτσι.
+
+!ΤΕΛΟΣ MONTAGE.
+
+Μια πινακίδα στον καταπέλτη γράφει: «ΜΗΝ ΤΡΕΧΕΤΕ».
+
+> CUT TO:
+
+.ΕΞΩΤ. ΚΑΤΑΣΤΡΩΜΑ - ΝΥΧΤΑ - ΑΝΑΔΡΟΜΗ
+
+Δύο κορίτσια μοιράζονται ένα παλτό στην κουπαστή.
+
+@ΜΙΚΡΗ ΜΑΡΙΑ
+Να μου υποσχεθείς ότι δεν θα αργήσεις ποτέ για μένα.
+
+@ΜΙΚΡΗ ΕΛΕΝΗ
+(σταυρώνοντας την καρδιά της)
+Ποτέ.
+
+!ΤΕΛΟΣ ΑΝΑΔΡΟΜΗΣ.
+
+> FADE OUT.
+
+> ΤΕΛΟΣ <
+`]
+};
+const openSample = lang => openFountainFile(new File([SAMPLES[lang][1]], `${SAMPLES[lang][0]}.fountain`));
+</script>
+<!-- Κόψιμο διαλόγου στην οθόνη: κενό μέσα στη γραμμή, χωρίς να αλλάζει το κείμενο -->
+<style>
+.page-gap { display: block; position: relative; user-select: none; pointer-events: none; text-transform: uppercase; white-space: pre; font-weight: 400; }
+.page-gap::before, .page-gap::after { position: absolute; left: 20%; line-height: 16px; }
+.page-gap::before { content: attr(data-more); top: 0; }
+.page-gap::after { content: attr(data-name); bottom: 0; }
+@media screen and (min-width: 861px) and (pointer: fine) { .page-gap::before, .page-gap::after { left: 15ch; } }
+</style>
+<script>
+// αφαιρεί τα κενά και θυμάται πού ήταν ο κέρσορας
+function removePageGaps() {
+    const s = window.getSelection(), page = document.getElementById('script-page');
+    let caret = null;
+    const el = s.rangeCount && s.isCollapsed ? (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement)?.closest('.script-block') : null;
+    if (el && el.querySelector('.page-gap')) {
+        const r = document.createRange(); r.selectNodeContents(el); r.setEnd(s.anchorNode, s.anchorOffset);
+        caret = { el, at: r.toString().length };
+    }
+    page.querySelectorAll('.page-gap').forEach(g => { const host = g.parentElement; g.remove(); host.normalize(); });
+    return caret;
+}
+function textPosition(el, off) {
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let node, last = null;
+    while ((node = walk.nextNode())) { if (off <= node.length) return [node, off]; off -= node.length; last = node; }
+    return last ? [last, last.length] : [el, 0];
+}
+function insertPageGap(br) {
+    if (!br.el.isConnected) return null;
+    const gap = document.createElement('span');
+    gap.className = 'page-gap'; gap.contentEditable = 'false';
+    gap.dataset.more = br.more; gap.dataset.name = br.name;
+    const r = document.createRange(), [node, off] = textPosition(br.el, br.off);
+    r.setStart(node, off); r.insertNode(gap);
+    return gap;
+}
+function restoreCaret(c) {
+    if (c && c.el.isConnected) window.getSelection().collapse(...textPosition(c.el, c.at));
+}
+</script>
+<!-- Μορφοποίηση B / I / U / S και στυλ κατά τον οδηγό Nicholl -->
+<style>
+#script-page .el-scene, #script-page .el-shot, #script-page .el-act { font-weight: 400; }
+@media screen and (min-width: 861px) and (pointer: fine) { .page-number-marker { right: 72px !important; } }
+</style>
+<script>
+const TAGS = { b: 'b', i: 'i', u: 'u', s: 's' }, ALIAS = { STRONG: 'b', B: 'b', EM: 'i', I: 'i', U: 'u', S: 's', STRIKE: 's', DEL: 's' };
+// [αρχή, τέλος, 'bius'] για κάθε μορφοποιημένο κομμάτι
+function getMarks(el) {
+    const out = [], walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let node, pos = 0;
+    while ((node = walk.nextNode())) {
+        const set = new Set();
+        for (let n = node.parentElement; n && n !== el; n = n.parentElement) if (ALIAS[n.tagName]) set.add(ALIAS[n.tagName]);
+        if (set.size && node.length) out.push([pos, pos + node.length, [...set].sort().join('')]);
+        pos += node.length;
+    }
+    return out;
+}
+const sliceMarks = (m, from, to) => (m || []).map(([a, b, k]) => [Math.max(a, from) - from, Math.min(b, to) - from, k]).filter(([a, b]) => b > a);
+function segments(text, marks) {
+    const out = []; let at = 0;
+    (marks || []).forEach(([a, b, k]) => { if (a > at) out.push([text.slice(at, a), '']); out.push([text.slice(a, b), k]); at = b; });
+    if (at < text.length) out.push([text.slice(at), '']);
+    return out;
+}
+function markedNode(text, k) {
+    return [...k].reduce((inner, c) => { const e = document.createElement(TAGS[c]); e.appendChild(inner); return e; }, document.createTextNode(text));
+}
+function applyMarks(el, data) {
+    const one = (f, m) => { if (f && m?.length) f.replaceChildren(...segments(f.textContent, m).map(([t, k]) => markedNode(t, k))); };
+    if (data.type === 'dual') Object.entries(data.marks || {}).forEach(([role, m]) => one(el.querySelector(`[data-role="${role}"]`), m));
+    else one(el, data.marks);
+    return el;
+}
+// περνάει τη μορφοποίηση στις γραμμές της σελιδοποίησης (PDF / Word)
+function styleLines(pages) {
+    const norm = t => t.toLocaleUpperCase('el-GR').normalize('NFD').replace(/\u0301/g, '').normalize('NFC');
+    const main = [], left = [], right = [];
+    getAllBlocks().forEach(b => {
+        if (b.dataset.type === 'note') return;
+        const add = (list, f) => { if (f?.textContent.trim()) list.push({ text: norm(f.textContent), marks: getMarks(f), at: 0 }); };
+        if (b.dataset.type !== 'dual') add(main, b);
+        else ['Char', 'Paren', 'Text'].forEach(r => { add(left, b.querySelector(`[data-role="left${r}"]`)); add(right, b.querySelector(`[data-role="right${r}"]`)); });
+    });
+    if (![...main, ...left, ...right].some(s => s.marks.length)) return pages;
+    const cursors = new Map([[main, 0], [left, 0], [right, 0]]);
+    const find = (list, piece) => {
+        const want = norm(piece.trim().replace(/^\d+\.\s+/, ''));
+        if (!want) return null;
+        for (let i = cursors.get(list); i < Math.min(list.length, cursors.get(list) + 3); i++) {
+            const s = list[i], idx = s.text.indexOf(want, s.at);
+            if (idx < 0 || s.text.slice(s.at, idx).trim()) continue;
+            s.at = idx + want.length; cursors.set(list, i);
+            return { marks: sliceMarks(s.marks, idx, idx + want.length), from: piece.toUpperCase().indexOf(piece.trim().replace(/^\d+\.\s+/, '').toUpperCase()), len: want.length };
+        }
+        return null;
+    };
+    pages.forEach(lines => lines.forEach(l => {
+        const marks = [], half = Math.floor((COLS - 3) / 2), dualCol = COLS - half;
+        const take = (list, start, end) => {
+            const hit = find(list, l.t.slice(start, end));
+            if (hit) hit.marks.forEach(([a, b, k]) => marks.push([start + hit.from + a, start + hit.from + b, k]));
+            return !!hit;
+        };
+        if (!take(main, 0)) { take(left, 0, dualCol); take(right, dualCol); }
+        if (marks.length) l.runs = segments(l.t, marks);
+    }));
+    return pages;
+}
+(() => {
+    const page = document.getElementById('script-page'), sel = () => window.getSelection();
+    const inPage = () => sel().rangeCount && page.contains(sel().anchorNode);
+    const format = cmd => { if (inPage()) { document.execCommand('styleWithCSS', false, false); document.execCommand(cmd); } };
+    const bar = document.createElement('span');
+    bar.className = 'flex items-center gap-0.5';
+    [['bold', '<b>B</b>', 'Έντονα (Ctrl+B)'], ['italic', '<i>I</i>', 'Πλάγια (Ctrl+I)'], ['underline', '<u>U</u>', 'Υπογράμμιση (Ctrl+U)'], ['strikeThrough', '<s>S</s>', 'Διακριτή διαγραφή (Ctrl+Shift+X)']].forEach(([cmd, html, title]) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.innerHTML = html; b.title = title; b.setAttribute('aria-label', title);
+        b.className = 'w-7 h-7 rounded border border-slate-200 dark:border-zinc-700 text-sm';
+        b.addEventListener('mousedown', e => e.preventDefault());
+        b.addEventListener('click', () => format(cmd));
+        bar.appendChild(b);
+    });
+    document.getElementById('element-type-select').before(bar);
+    window.addEventListener('keydown', e => {
+        if (!(e.ctrlKey || e.metaKey) || e.altKey || !inPage()) return;
+        const cmd = e.shiftKey ? (e.code === 'KeyX' && 'strikeThrough') : { KeyB: 'bold', KeyI: 'italic', KeyU: 'underline' }[e.code];
+        if (cmd) { e.preventDefault(); e.stopPropagation(); format(cmd); }
+    }, true);
+    // στο κινητό: με επιλεγμένο κείμενο εμφανίζεται η μπάρα
+    document.addEventListener('selectionchange', () => { if (inPage() && !sel().isCollapsed) document.body.classList.remove('writing'); });
+})();
+</script>
 </body></html>
