@@ -39,30 +39,86 @@
             transition: transform 0.15s ease;
         }
 
-        /* Εξώφυλλο στον επεξεργαστή (όταν είναι ενεργό το checkbox) */
+        /* Εξώφυλλο στον επεξεργαστή (διεθνές πρότυπο, άμεσα επεξεργάσιμο) */
         .cover-preview-page {
+            box-sizing: border-box;
             width: 100%;
-            max-width: 816px;
-            min-height: 1056px;
+            max-width: var(--page-px, 816px);
+            min-height: var(--page-ph, 1056px);
             margin: 0 auto 24px auto;
-            padding: 88px 80px 88px 112px;
+            padding: 96px 96px 96px 144px;
             position: relative;
             display: none;
             flex-direction: column;
             justify-content: center;
             align-items: center;
             text-align: center;
+            font-family: 'Courier Prime', 'Courier New', Courier, monospace;
+            font-size: 12pt;
+            line-height: 1.25;
         }
         .cover-preview-page.enabled {
             display: flex;
         }
+        .cover-preview-page .cover-center-group {
+            width: 100%;
+            margin-bottom: 120px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 14px;
+        }
+        .cover-preview-page [contenteditable="true"] {
+            outline: none;
+            min-width: 120px;
+            min-height: 1.25em;
+            border-radius: 3px;
+            padding: 2px 6px;
+            transition: background-color 0.12s ease;
+        }
+        .dark .cover-preview-page [contenteditable="true"]:focus {
+            background-color: rgba(59, 130, 246, 0.12);
+        }
+        html:not(.dark) .cover-preview-page [contenteditable="true"]:focus {
+            background-color: rgba(59, 130, 246, 0.08);
+        }
+        .cover-preview-page [contenteditable="true"]:empty::before {
+            content: attr(data-placeholder);
+            opacity: 0.3;
+            font-style: italic;
+            pointer-events: none;
+        }
+        .cover-preview-page #cover-title {
+            font-size: 12pt;
+            font-weight: 400;
+            text-transform: uppercase;
+            text-decoration: none;
+            letter-spacing: 0.02em;
+            margin: 0;
+        }
+        .cover-preview-page #cover-credit {
+            font-size: 12pt;
+            margin: 8px 0 0 0;
+        }
+        .cover-preview-page #cover-author {
+            font-size: 12pt;
+            font-weight: 400;
+            margin: 0;
+            white-space: pre-wrap;
+        }
+        .cover-preview-page #cover-subtitle {
+            font-size: 12pt;
+            margin: 12px 0 0 0;
+        }
         .cover-preview-page .cover-contact {
             position: absolute;
-            bottom: 88px;
-            left: 112px;
+            bottom: 96px;
+            left: 144px;
             text-align: left;
-            font-size: 11pt;
+            font-size: 12pt;
+            line-height: 1.25;
             white-space: pre-wrap;
+            min-width: 180px;
         }
 
         /* Ρεαλιστικό φύλλο σεναρίου (US Letter αναλογία 816x1056px) */
@@ -101,7 +157,8 @@
             position: relative;
             outline: none;
             min-height: 1.25em;
-            word-wrap: break-word;
+            overflow-wrap: normal;
+            word-break: normal;
             white-space: pre-wrap;
             border-radius: 3px;
             padding: 1px 4px;
@@ -150,7 +207,7 @@
             text-transform: uppercase;
             margin-top: 1.15em;
             margin-bottom: 0;
-            padding-left: 37%;
+            padding-left: 32%;
             width: 100%;
         }
 
@@ -399,7 +456,7 @@
             .page-overlay-layer, #script-page-wrapper { display: none !important; }
             body, body > div, main, #editor-scroll-container { display: block !important; height: auto !important; overflow: visible !important; position: static !important; }
             #print-script { display: block !important; font: 12pt/12pt 'Courier Prime','Courier New',Courier,monospace; width: 100%; max-width: none; color: #000000 !important; background: #ffffff !important; margin: 0 !important; padding: 0 !important; }
-            .pp { box-sizing: border-box; width: var(--paper-w, 8.5in); height: auto; min-height: 0; padding: 0.5in 1in 0 1.5in; break-after: page; page-break-after: always; } .pp:last-child { break-after: auto; page-break-after: auto; }
+            .pp { box-sizing: border-box; width: var(--paper-w, 210mm); height: auto; min-height: 0; padding: 0.5in 1in 0 1.5in; break-after: page; page-break-after: always; } .pp:last-child { break-after: auto; page-break-after: auto; }
             .pl { white-space: pre; height: 12pt; line-height: 12pt; color: #000000 !important; } .pl.b { font-weight: 700; } .pl.pn { text-align: right; margin-right: -0.25in; } .pl.u { text-decoration: underline; }
             .print-title-page.enabled {
                 box-sizing: border-box;
@@ -407,8 +464,9 @@
                 flex-direction: column;
                 justify-content: center;
                 align-items: center;
-                width: var(--paper-w, 8.5in);
-                height: 296mm;
+                width: var(--paper-w, 210mm);
+                min-height: var(--paper-h, 297mm);
+                height: auto;
                 padding: 25.4mm 25.4mm 25.4mm 38.1mm;
                 page-break-after: always;
                 break-after: page;
@@ -479,29 +537,29 @@
                 <button id="settings-btn" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-600 dark:text-zinc-300 transition" title="Ρυθμίσεις Συνεχειών &amp; Γλώσσας">
                     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="sliders-horizontal" aria-hidden="true" class="lucide lucide-sliders-horizontal w-4 h-4"><path d="M10 5H3"></path><path d="M12 19H3"></path><path d="M14 3v4"></path><path d="M16 17v4"></path><path d="M21 12h-9"></path><path d="M21 19h-5"></path><path d="M21 5h-7"></path><path d="M8 10v4"></path><path d="M8 12H3"></path></svg>
                 </button>
-                <div id="settings-popover" class="absolute right-0 mt-1.5 w-72 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-xl shadow-2xl p-3.5 z-50 text-xs space-y-3 hidden">
+                <div id="settings-popover" class="absolute right-0 mt-1.5 w-80 max-w-[calc(100vw-1rem)] bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-xl shadow-2xl p-4 z-50 text-xs space-y-3 hidden">
                     <div class="font-semibold text-sm">Ρυθμίσεις Μορφοποίησης</div>
-                    <div class="space-y-2">
-                        <label class="flex items-center justify-between cursor-pointer">
+                    <div class="space-y-2.5">
+                        <label class="flex items-center justify-between gap-3 cursor-pointer">
                             <span>Αυτόματο (ΣΥΝΕΧ.) / (CONT'D)</span>
-                            <input id="opt-auto-contd" type="checkbox" checked="" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                            <input id="opt-auto-contd" type="checkbox" checked="" class="shrink-0 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                         </label>
-                        <label class="flex items-center justify-between cursor-pointer">
+                        <label class="flex items-center justify-between gap-3 cursor-pointer">
                             <span>Συνέχεια σελίδων (ΣΥΝΕΧΙΖΕΤΑΙ)</span>
-                            <input id="opt-page-cont" type="checkbox" checked="" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                            <input id="opt-page-cont" type="checkbox" class="shrink-0 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                         </label>
-                        <label class="flex items-center justify-between gap-2">
-                            <span>Μέγεθος χαρτιού</span>
-                            <select id="opt-paper" class="rounded border border-slate-300 bg-white dark:bg-zinc-800 px-1 py-0.5">
+                        <label class="flex items-center justify-between gap-3">
+                            <span class="whitespace-nowrap">Μέγεθος χαρτιού</span>
+                            <select id="opt-paper" class="rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer">
+                                <option value="a4" selected="">A4</option>
                                 <option value="letter">US Letter</option>
-                                <option value="a4">A4</option>
                             </select>
                         </label>
-                        <label class="flex items-center justify-between gap-2">
+                        <label class="flex flex-col gap-1.5">
                             <span>Διάλογος σε αλλαγή σελίδας</span>
-                            <select id="opt-split" class="rounded border border-slate-300 bg-white dark:bg-zinc-800 px-1 py-0.5">
+                            <select id="opt-split" class="w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-2.5 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer">
                                 <option value="move">Μεταφέρεται ολόκληρος</option>
-                                <option value="split">Κόβεται με (ΠΕΡΙΣΣ.) / (ΣΥΝΕΧ.)</option>
+                                <option value="split">Κόβεται (ΠΕΡΙΣ. / ΣΥΝΕΧ.)</option>
                             </select>
                         </label>
                         <label class="hidden flex items-center justify-between cursor-pointer">
@@ -522,9 +580,7 @@
             <button id="find-toggle-btn" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-600 dark:text-zinc-300 transition" title="Εύρεση &amp; Αντικατάσταση (Ctrl+F)">
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="search" aria-hidden="true" class="lucide lucide-search w-4 h-4"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg>
             </button>
-            <button id="title-page-btn" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-600 dark:text-zinc-300 transition" title="Σελίδα Τίτλου">
-                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="book-open" aria-hidden="true" class="lucide lucide-book-open w-4 h-4"><path d="M12 5v16"></path><path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"></path></svg>
-            </button>
+            
 
             <div class="hidden md:flex items-center gap-0.5 bg-slate-100 dark:bg-zinc-800 rounded-lg px-1 py-0.5 ml-1">
                 <button id="zoom-out-btn" class="p-1 hover:bg-slate-200 dark:hover:bg-zinc-700 rounded transition" title="Σμίκρυνση">-</button>
@@ -626,22 +682,24 @@
         <main id="editor-scroll-container" class="flex-1 overflow-y-auto bg-slate-200/80 dark:bg-zinc-950 p-3 sm:p-6 md:p-8 transition-colors">
             <!-- Σελίδα Τίτλου (μόνο στην εκτύπωση) -->
             <div id="print-title-page" class="print-title-page enabled">
-                <h1 id="print-title" style="font-size: 24pt; font-weight: bold; text-transform: uppercase; text-decoration: underline; margin-bottom: 18px;"></h1>
-                <p id="print-subtitle" style="font-size: 13pt; margin-bottom: 28px;"></p>
-                <p id="print-credit" style="font-size: 12pt; margin-bottom: 10px;">Σενάριο</p>
-                <p id="print-author" style="font-size: 13pt; font-weight: bold;"></p>
+                <h1 id="print-title" style="font-size: 12pt; font-weight: 400; text-transform: uppercase; text-decoration: none; margin-bottom: 18px;"></h1>
+                <p id="print-subtitle" style="font-size: 12pt; margin-bottom: 18px;"></p>
+                <p id="print-credit" style="font-size: 12pt; margin-bottom: 12px;"></p>
+                <p id="print-author" style="font-size: 12pt; font-weight: 400;"></p>
                 <div id="print-contact" class="print-contact"></div>
             </div>
 
             <div id="print-script"></div>
             <div id="script-page-wrapper" class="script-page-wrapper mx-auto relative">
-                <!-- Προεπισκόπηση Εξωφύλλου στον επεξεργαστή -->
+                <!-- Εξώφυλλο στον επεξεργαστή (άμεσα επεξεργάσιμο) -->
                 <div id="cover-preview-page" class="cover-preview-page screenplay-font bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-2xl rounded-sm border border-slate-300/60 dark:border-zinc-800 no-print">
-                    <h1 id="cover-title" style="font-size: 24pt; font-weight: bold; text-transform: uppercase; text-decoration: underline; margin-bottom: 18px;"></h1>
-                    <p id="cover-subtitle" style="font-size: 13pt; margin-bottom: 28px;"></p>
-                    <p id="cover-credit" style="font-size: 12pt; margin-bottom: 10px;">Σενάριο</p>
-                    <p id="cover-author" style="font-size: 13pt; font-weight: bold;"></p>
-                    <div id="cover-contact" class="cover-contact"></div>
+                    <div class="cover-center-group">
+                        <h1 id="cover-title" contenteditable="true" data-placeholder="ΤΙΤΛΟΣ ΣΕΝΑΡΙΟΥ"></h1>
+                        <p id="cover-credit" contenteditable="true" data-placeholder="by / Σενάριο"></p>
+                        <p id="cover-author" contenteditable="true" data-placeholder="Όνομα Συγγραφέα"></p>
+                        <p id="cover-subtitle" contenteditable="true" data-placeholder="Αριθμός draft / Ημερομηνία (προαιρετικό)"></p>
+                    </div>
+                    <div id="cover-contact" class="cover-contact" contenteditable="true" data-placeholder="Διεύθυνση επικοινωνίας&#10;Τηλέφωνο&#10;E-mail (ή στοιχεία ατζέντη — προαιρετικό)"></div>
                 </div>
 
                 <div id="script-page" class="script-page screenplay-font bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-2xl rounded-sm border border-slate-300/60 dark:border-zinc-800"></div>
@@ -669,41 +727,6 @@
     <div id="autocomplete-dropdown" class="no-print fixed z-50 w-64 sm:w-72 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-xl shadow-2xl overflow-hidden text-xs hidden">
         <div id="autocomplete-list" class="max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-zinc-800/70"></div>
         <div id="autocomplete-footer" class="px-2.5 py-1.5 bg-slate-50 dark:bg-zinc-950/70 border-t border-slate-200 dark:border-zinc-800 flex items-center justify-between text-[10px] text-slate-500 dark:text-zinc-400"></div>
-    </div>
-
-    <!-- ==================== MODAL ΣΕΛΙΔΑΣ ΤΙΤΛΟΥ ==================== -->
-    <div id="title-page-modal" class="no-print fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 hidden">
-        <div class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
-            <div class="px-5 py-3.5 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between">
-                <h2 class="font-semibold text-sm">Σελίδα Τίτλου</h2>
-                <button id="title-modal-close" class="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800">✕</button>
-            </div>
-            <div class="p-5 space-y-3 text-xs">
-                <div>
-                    <label class="block font-medium mb-1 text-slate-600 dark:text-zinc-400">Τίτλος Σεναρίου</label>
-                    <input id="tp-title" type="text" class="w-full bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500/40 font-semibold">
-                </div>
-                <div>
-                    <label class="block font-medium mb-1 text-slate-600 dark:text-zinc-400">Υπότιτλος / Επεισόδιο</label>
-                    <input id="tp-subtitle" type="text" class="w-full bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500/40">
-                </div>
-                <div>
-                    <label class="block font-medium mb-1 text-slate-600 dark:text-zinc-400">Συγγραφέας</label>
-                    <input id="tp-author" type="text" class="w-full bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500/40">
-                </div>
-                <div>
-                    <label class="block font-medium mb-1 text-slate-600 dark:text-zinc-400">Στοιχεία Επικοινωνίας</label>
-                    <textarea id="tp-contact" rows="3" class="w-full bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500/40 resize-none"></textarea>
-                </div>
-                <label class="flex items-center gap-2 pt-1 cursor-pointer">
-                    <input id="tp-include" type="checkbox" checked="" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
-                    <span>Εμφάνιση &amp; συμπερίληψη εξωφύλλου σε προβολή και exports</span>
-                </label>
-            </div>
-            <div class="px-5 py-3 bg-slate-50 dark:bg-zinc-950/60 border-t border-slate-200 dark:border-zinc-800 flex justify-end">
-                <button id="title-modal-save" class="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition">Αποθήκευση</button>
-            </div>
-        </div>
     </div>
 
     <!-- ==================== MODAL ΔΙΑΛΟΓΟΥ ==================== -->
@@ -755,7 +778,7 @@
         let projects = [];
         let activeProjectId = null;
         let activeBlock = null;
-        let settings = { splitSpeech: false, autoContd: true, pageCont: false, moreContd: true, lang: 'el' };
+        let settings = { splitSpeech: false, autoContd: true, pageCont: false, moreContd: true, lang: 'el', paper: 'a4' };
         let history = [];
         let historyIndex = -1;
         let historyTimer = null;
@@ -879,7 +902,7 @@
             wrap.className = 'el-dual';
             wrap.dataset.type = 'dual';
             [leftChar, leftParen, leftText, rightChar, rightParen, rightText] = [leftChar, leftParen, leftText, rightChar, rightParen, rightText]
-                .map(v => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;'));
+                .map(v => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'));
             wrap.innerHTML = `
                 <div class="dual-col">
                     <div class="dual-char outline-none" contenteditable="true" data-role="leftChar" data-placeholder="ΧΑΡΑΚΤΗΡΑΣ 1">${leftChar}</div>
@@ -1043,25 +1066,45 @@
             const cover = document.getElementById('cover-preview-page');
             const include = !!(p && p.includeTitlePage !== false);
             cover.classList.toggle('enabled', include);
-            const tEl = document.getElementById('cover-title');
-            const sEl = document.getElementById('cover-subtitle');
-            const cEl = document.getElementById('cover-credit');
-            const aEl = document.getElementById('cover-author');
-            const kEl = document.getElementById('cover-contact');
-            tEl.textContent = p?.title || '';
-            sEl.textContent = p?.subtitle || '';
-            sEl.style.display = p?.subtitle ? '' : 'none';
-            if (cEl) cEl.textContent = p?.credit || 'Σενάριο';
-            aEl.textContent = p?.author || '';
-            aEl.style.display = p?.author ? '' : 'none';
-            kEl.textContent = p?.contact || '';
-            kEl.style.display = p?.contact ? '' : 'none';
+            const active = document.activeElement;
+            const setText = (id, val) => {
+                const el = document.getElementById(id);
+                if (!el || el === active) return;
+                el.textContent = val || '';
+                el.style.display = '';
+            };
+            setText('cover-title', p?.title);
+            setText('cover-credit', p?.credit !== undefined ? p.credit : '');
+            setText('cover-author', p?.author);
+            setText('cover-subtitle', p?.subtitle);
+            setText('cover-contact', p?.contact);
             const cb = document.getElementById('cover-checkbox');
             if (cb) cb.checked = include;
             const scb = document.getElementById('scene-numbers-checkbox');
             if (scb) scb.checked = !!(p && p.showSceneNumbers);
             updateTabTitles();
         }
+
+        // Άμεση επεξεργασία των πεδίων εξωφύλλου πάνω στη σελίδα
+        [
+            ['cover-title', 'title'],
+            ['cover-credit', 'credit'],
+            ['cover-author', 'author'],
+            ['cover-subtitle', 'subtitle'],
+            ['cover-contact', 'contact']
+        ].forEach(([id, key]) => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.addEventListener('input', () => {
+                const p = projects.find(x => x.id === activeProjectId);
+                if (!p) return;
+                p[key] = el.textContent;
+                p.updatedAt = Date.now();
+                saveProjectsNow();
+                if (typeof window.__renderTabs === 'function') window.__renderTabs();
+                updateTabTitles();
+            });
+        });
 
         function getBaseName(p) {
             const proj = p || projects.find(x => x.id === activeProjectId);
@@ -1421,6 +1464,33 @@
         });
 
         scriptPage.addEventListener('input', (e) => {
+            const editEl = e.target.closest?.('[contenteditable="true"]');
+            if (editEl && editEl !== scriptPage) {
+                const sel = window.getSelection();
+                let caretOff = null;
+                if (sel && sel.rangeCount && editEl.contains(sel.anchorNode)) {
+                    const r = document.createRange();
+                    r.selectNodeContents(editEl);
+                    r.setEnd(sel.anchorNode, sel.anchorOffset);
+                    caretOff = r.toString().length;
+                }
+                let changed = false;
+                editEl.querySelectorAll('br').forEach(br => { br.remove(); changed = true; });
+                const walker = document.createTreeWalker(editEl, NodeFilter.SHOW_TEXT);
+                let tn;
+                while ((tn = walker.nextNode())) {
+                    if (tn.nodeValue.includes('\u00a0')) {
+                        tn.nodeValue = tn.nodeValue.replace(/\u00a0/g, ' ');
+                        changed = true;
+                    }
+                }
+                if (changed) {
+                    editEl.normalize();
+                    if (caretOff !== null && typeof textPosition === 'function') {
+                        try { sel.collapse(...textPosition(editEl, caretOff)); } catch {}
+                    }
+                }
+            }
             const target = e.target.closest('.script-block');
             if (target) {
                 const normStart = normalizeGreek(target.textContent.trimStart());
@@ -1433,6 +1503,12 @@
                 else closeAutocomplete();
             }
             refreshAllContinuationsAndStats(); scheduleSave(); scheduleHistory();
+            if (editEl && editEl !== scriptPage && e.inputType && e.inputType.startsWith('delete')) {
+                const prevWS = editEl.style.whiteSpace;
+                editEl.style.whiteSpace = 'normal';
+                void editEl.offsetHeight;
+                editEl.style.whiteSpace = prevWS;
+            }
         });
 
         charExtBar.addEventListener('mousedown', (e) => {
@@ -1471,7 +1547,7 @@
             document.getElementById('opt-auto-contd').checked = settings.autoContd;
             document.getElementById('opt-page-cont').checked = settings.pageCont;
             document.getElementById('opt-more-contd').checked = settings.moreContd;
-            document.getElementById('opt-paper').value = settings.paper || 'letter';
+            document.getElementById('opt-paper').value = settings.paper || 'a4';
             document.getElementById('opt-split').value = settings.splitSpeech ? 'split' : 'move';
             const elBtn = document.getElementById('lang-el-btn'), enBtn = document.getElementById('lang-en-btn');
             elBtn.className = `px-2 py-1 rounded-lg border text-center font-medium transition ${settings.lang === 'el' ? 'bg-blue-600 text-white border-blue-600' : 'bg-slate-100 dark:bg-zinc-800 border-slate-200 dark:border-zinc-700'}`;
@@ -1487,7 +1563,7 @@
 
         function loadProjects() {
             try {
-                const rawS = localStorage.getItem(STORAGE_SETTINGS); if (rawS) settings = { ...settings, ...JSON.parse(rawS) };
+                const rawS = localStorage.getItem(STORAGE_SETTINGS); if (rawS) { const parsedS = JSON.parse(rawS); settings = { ...settings, ...parsedS, paper: parsedS.paper || 'a4' }; }
                 // Καθαρίζουμε παλιά πλήρη αντίγραφα σεναρίων από το localStorage
                 localStorage.removeItem(STORAGE_PROJECTS);
                 projects = [];
@@ -1495,8 +1571,17 @@
             } catch { projects = []; }
             syncSettingsUI();
             if (!projects.length) {
-                projects.push(JSON.parse(JSON.stringify(SAMPLE_PROJECT)));
-                activeProjectId = SAMPLE_PROJECT.id;
+                const blankProj = {
+                    id: 'proj_' + Date.now(),
+                    title: 'ΝΕΟ ΣΕΝΑΡΙΟ',
+                    subtitle: '',
+                    author: '',
+                    contact: '',
+                    includeTitlePage: false,
+                    blocks: [{ type: 'scene', text: '' }]
+                };
+                projects.push(blankProj);
+                activeProjectId = blankProj.id;
             }
             if (!projects.find(p => p.id === activeProjectId)) activeProjectId = projects[0].id;
             renderActiveProject();
@@ -1610,34 +1695,6 @@
         });
         if (localStorage.getItem(STORAGE_THEME) === 'light') document.documentElement.classList.remove('dark');
 
-        const tpModal = document.getElementById('title-page-modal');
-        document.getElementById('title-page-btn').addEventListener('click', () => {
-            const p = projects.find(x => x.id === activeProjectId); if (!p) return;
-            document.getElementById('tp-title').value = p.title || '';
-            document.getElementById('tp-subtitle').value = p.subtitle || '';
-            document.getElementById('tp-author').value = p.author || '';
-            document.getElementById('tp-contact').value = p.contact || '';
-            document.getElementById('tp-include').checked = p.includeTitlePage !== false;
-            tpModal.classList.remove('hidden');
-        });
-        document.getElementById('title-modal-close').addEventListener('click', () => tpModal.classList.add('hidden'));
-        document.getElementById('title-modal-save').addEventListener('click', () => {
-            const p = projects.find(x => x.id === activeProjectId); if (!p) return;
-            p.title = document.getElementById('tp-title').value.trim() || 'ΧΩΡΙΣ ΤΙΤΛΟ';
-            p.subtitle = document.getElementById('tp-subtitle').value.trim();
-            p.author = document.getElementById('tp-author').value.trim();
-            p.contact = document.getElementById('tp-contact').value;
-            p.includeTitlePage = document.getElementById('tp-include').checked;
-            p.blocks = serializeBlocks();
-            p.updatedAt = Date.now();
-            const _cpt = document.getElementById('current-project-title');
-            if (_cpt) _cpt.textContent = p.title;
-            saveProjectsNow(); renderProjectDropdown(); syncCoverPreview();
-            if (typeof window.__renderTabs === 'function') window.__renderTabs();
-            tpModal.classList.add('hidden');
-            showToast('Αποθηκεύτηκαν τα στοιχεία του εξωφύλλου.');
-        });
-
         const findBar = document.getElementById('find-bar'), findInput = document.getElementById('find-input'), replaceInput = document.getElementById('replace-input');
         function openFindBar() { findBar.classList.remove('hidden'); findInput.focus(); findInput.select(); }
         document.getElementById('find-toggle-btn').addEventListener('click', () => findBar.classList.contains('hidden') ? openFindBar() : findBar.classList.add('hidden'));
@@ -1687,7 +1744,7 @@
             const headerLines = [];
             if (p.includeTitlePage !== false) {
                 if (p.title) headerLines.push(`Title: ${p.title}`);
-                headerLines.push(`Credit: ${p.credit || 'Σενάριο'}`);
+                if (p.credit) headerLines.push(`Credit: ${p.credit}`);
                 if (p.author) headerLines.push(`Author: ${String(p.author).replace(/\r?\n+/g, '\n    ')}`);
                 if (p.subtitle) headerLines.push(`Draft date: ${p.subtitle}`);
                 if (p.contact) headerLines.push(`Contact: ${String(p.contact).replace(/\r?\n+/g, '\n    ')}`);
@@ -1740,7 +1797,7 @@
                 if (b.type === 'scene') {
                     sceneNum++;
                     const cleanScene = stripLeadingSceneNumber(t).toLocaleUpperCase('el-GR');
-                    const forcedScene = cleanScene.startsWith('.') ? cleanScene : `.${cleanScene}`;
+                    const forcedScene = (cleanScene.startsWith('.') || isStdScene(cleanScene)) ? cleanScene : `.${cleanScene}`;
                     const numSuffix = hasSceneNumbers(p) ? ` #${sceneNum}#` : '';
                     out += `\n\n${forcedScene}${numSuffix}\n\n`;
                     inDialogue = false;
@@ -1814,13 +1871,14 @@
                 } else if (b.type === 'shot' || b.type === 'act') {
                     out += `\n${wrap(t.toLocaleUpperCase('el-GR'), 60).join('\n')}\n\n`;
                 } else if (b.type === 'character') {
-                    out += `\n${' '.repeat(25)}${t.toLocaleUpperCase('el-GR')}\n`;
+                    out += `\n${' '.repeat(22)}${t.toLocaleUpperCase('el-GR')}\n`;
                 } else if (b.type === 'parenthetical') {
                     out += `${wrap(t, 15).map(line => ' '.repeat(15) + line).join('\n')}\n`;
                 } else if (b.type === 'dialogue') {
                     out += `${wrap(t, 35).map(line => ' '.repeat(10) + line).join('\n')}\n`;
                 } else if (b.type === 'transition') {
-                    out += `\n${t.toLocaleUpperCase('el-GR').padStart(60)}\n\n`;
+                    const trLines = wrap(t.toLocaleUpperCase('el-GR'), 60).map(line => line.padStart(60)).join('\n');
+                    out += `\n${trLines}\n\n`;
                 } else {
                     out += `${wrap(t, 60).join('\n')}\n\n`;
                 }
@@ -1835,7 +1893,7 @@
             letter: { size: 'letter', w: '8.5in', h: 'var(--paper-h, 11in)', px: 816, ph: 1056, cols: 60, lines: 54, twips: [12240, 15840] },
             a4: { size: 'A4', w: '210mm', h: '297mm', px: 794, ph: 1123, cols: 57, lines: 58, twips: [11906, 16838] }
         };
-        const paper = () => PAPERS[settings.paper] || PAPERS.letter;
+        const paper = () => PAPERS[settings.paper] || PAPERS.a4;
         function applyPaper() {
             const P = paper();
             PRINT_LINES = P.lines; PAGE_HEIGHT = P.ph; COLS = P.cols; DCOL = Math.floor((COLS - 3) / 2);
@@ -1883,7 +1941,7 @@
                 if (!t) return;
                 if (type === 'character') {
                     const name = up(t) + (b.dataset.autoContd ? ' ' + b.dataset.autoContd : '');
-                    speech = { el: b, type: 'speech', gap: 1, name: up(t).replace(/\s*\(.*$/, ''), head: pad([name], 25), body: [] };
+                    speech = { el: b, type: 'speech', gap: 1, name: up(t).replace(/\s*\(.*$/, ''), head: pad([name], 22), body: [] };
                     units.push(speech);
                 } else if ((type === 'dialogue' || type === 'parenthetical') && speech) {
                     if (type === 'parenthetical') speech.body.push({ paren: t, el: b, off: 0 });
@@ -1928,13 +1986,15 @@
                 const tooLong = u.lines.length > PRINT_LINES - 5;
                 if (u.lines.length + keep <= room) { if (gap) cur().push({ t: '' }); cur().push(...u.lines); continue; }
                 if (u.type === 'speech' && (tooLong || settings.splitSpeech)) {
+                    const moreCost = settings.moreContd ? 1 : 0;
                     let k = u.body.length - 1;
-                    while (k > 0 && u.head.length + speechLines(u.body.slice(0, k)).length + 1 > room) k--;
-                    if (k > 0 && u.body[k - 1].say && speechLines(u.body.slice(0, k)).length >= (tooLong ? 1 : 2)) {
+                    while (k > 0 && u.head.length + speechLines(u.body.slice(0, k)).length + moreCost > room) k--;
+                    const minLines = tooLong ? 1 : 2;
+                    if (k > 0 && u.body[k - 1].say && speechLines(u.body.slice(0, k)).length >= minLines) {
                         if (gap) cur().push({ t: '' }); cur().push(...u.head, ...speechLines(u.body.slice(0, k)));
-                        if (settings.moreContd) cur().push(...pad([lbl.more], 25));
+                        if (settings.moreContd) cur().push(...pad([lbl.more], 22));
                         newPage(false, { el: u.body[k].el, off: u.body[k].off, split: true, more: settings.moreContd ? lbl.more : '', name: u.name + ' ' + lbl.contd });
-                        const head = pad([u.name + ' ' + lbl.contd], 25);
+                        const head = pad([u.name + ' ' + lbl.contd], 22);
                         units[i] = { ...u, head, body: u.body.slice(k), lines: [...head, ...speechLines(u.body.slice(k))] }; i--; continue;
                     }
                 }
@@ -2010,7 +2070,7 @@
                 ptEl.textContent = p.title || '';
                 psEl.textContent = p.subtitle || '';
                 psEl.style.display = p.subtitle ? '' : 'none';
-                if (pcEl) pcEl.textContent = p.credit || 'Σενάριο';
+                if (pcEl) pcEl.textContent = p.credit || '';
                 paEl.textContent = p.author || '';
                 paEl.style.display = p.author ? '' : 'none';
                 pkEl.textContent = p.contact || '';
@@ -2536,47 +2596,52 @@ window.addEventListener('drop', async e => {
 const crcT = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
 const crc = d => { let c = ~0; for (const x of d) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return ~c >>> 0; };
 function zip(files) {
-    const enc = new TextEncoder(), out = [], dir = []; let off = 0;
+    const enc = new TextEncoder(), out = [], dir = []; let off = 0, count = 0;
     const rec = (sizes, fields) => { const v = new DataView(new ArrayBuffer(sizes.reduce((x, y) => x + y))); let o = 0; sizes.forEach((s, i) => { s === 2 ? v.setUint16(o, fields[i], true) : v.setUint32(o, fields[i], true); o += s; }); return new Uint8Array(v.buffer); };
     for (const [name, str] of Object.entries(files)) {
         const n = enc.encode(name), d = enc.encode(str), c = crc(d);
-        const head = rec([4,2,2,2,2,2,4,4,4,2,2], [0x04034b50,20,0x800,0,0,33,c,d.length,d.length,n.length,0]);
-        dir.push(rec([4,2,2,2,2,2,2,4,4,4,2,2,2,2,2,4,4], [0x02014b50,20,20,0x800,0,0,33,c,d.length,d.length,n.length,0,0,0,0,0,off]), n);
-        out.push(head, n, d); off += head.length + n.length + d.length;
+        const head = rec([4,2,2,2,2,2,4,4,4,2,2], [0x04034b50,20,0x800,0,0x0800,0x5821,c,d.length,d.length,n.length,0]);
+        dir.push(rec([4,2,2,2,2,2,2,4,4,4,2,2,2,2,2,4,4], [0x02014b50,20,20,0x800,0,0x0800,0x5821,c,d.length,d.length,n.length,0,0,0,0,0,off]), n);
+        out.push(head, n, d); off += head.length + n.length + d.length; count++;
     }
-    const size = dir.reduce((x, y) => x + y.length, 0), count = dir.length / 2;
+    const size = dir.reduce((x, y) => x + y.length, 0);
     return new Blob([...out, ...dir, rec([4,2,2,2,2,4,4,2], [0x06054b50,0,0,count,count,size,off,0])], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
 }
-const x = s => String(s).replace(/[\x00-\x08\x0b-\x1f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const STY = { scene:['Scene Heading',0,0,240,'<w:keepNext/>','<w:b/><w:caps/>'], action:['Action',0,0,240], character:['Character',3168,0,240,'<w:keepNext/>','<w:caps/>'], parenthetical:['Parenthetical',2304,3023,0,'<w:keepNext/>'], dialogue:['Dialogue',1440,2591,0], transition:['Transition',0,0,240,'<w:jc w:val="right"/>','<w:caps/>'], shot:['Shot',0,0,240,'<w:keepNext/>','<w:caps/>'], centered:['Centered',0,0,240,'<w:jc w:val="center"/>'], act:['Act',0,0,240,'<w:keepNext/><w:jc w:val="center"/>','<w:b/><w:caps/><w:u w:val="single"/>'] };
-const para = (type, text) => `<w:p><w:pPr><w:pStyle w:val="${type}"/></w:pPr><w:r><w:t xml:space="preserve">${x(text)}</w:t></w:r></w:p>`;
-const wordOrder = xml => [
-    ['rPr', ['rFonts', 'b', 'i', 'caps', 'strike', 'color', 'sz', 'szCs', 'u']],
-    ['pPr', ['pStyle', 'keepNext', 'pageBreakBefore', 'spacing', 'ind', 'jc']]
-].reduce((out, [tag, order]) => out.replace(new RegExp(`<w:${tag}>(.*?)</w:${tag}>`, 'g'), (_, inner) => {
-    const rank = e => order.indexOf(e.match(/^<w:(\w+)/)[1]);
-    return `<w:${tag}>${(inner.match(/<w:[^>]*\/>/g) || []).sort((a, b) => rank(a) - rank(b)).join('')}</w:${tag}>`;
-}), xml);
+const x = s => String(s || '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const wordOrder = xml => xml;
 
 function exportDocx() {
-    const p = current(), W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+    const p = current(); if (!p) return;
+    const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+    const R = 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+    const xmlDecl = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+
+    const makeRun = (t, k = '') => {
+        const clean = x(t);
+        const rPr = `<w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/>${k.includes('b') ? '<w:b/>' : ''}${k.includes('i') ? '<w:i/>' : ''}${k.includes('s') ? '<w:strike/>' : ''}${k.includes('u') ? '<w:u w:val="single"/>' : ''}<w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr>`;
+        return `<w:r>${rPr}<w:t xml:space="preserve">${clean}</w:t></w:r>`;
+    };
+
     const linePara = (text, cls = '', pageBreakBefore = false, runs = null) => {
         const pb = pageBreakBefore ? '<w:pageBreakBefore/>' : '';
-        const run = ([t, k]) => `<w:r><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/>${k.includes('b') ? '<w:b/>' : ''}${k.includes('i') ? '<w:i/>' : ''}${k.includes('s') ? '<w:strike/>' : ''}<w:sz w:val="24"/><w:szCs w:val="24"/>${k.includes('u') ? '<w:u w:val="single"/>' : ''}</w:rPr><w:t xml:space="preserve">${x(t)}</w:t></w:r>`;
         const num = cls === 'pn';
-        return `<w:p><w:pPr>${pb}<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="exact"/>${num ? '<w:ind w:right="-360"/><w:jc w:val="right"/>' : ''}</w:pPr>${(runs || [[text, '']]).map(run).join('')}</w:p>`;
+        const pPr = `<w:pPr>${pb}<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="exact"/>${num ? '<w:ind w:right="-360"/><w:jc w:val="right"/>' : ''}</w:pPr>`;
+        const contentRuns = (runs && runs.length)
+            ? runs.map(([t, k]) => makeRun(t, k)).join('')
+            : makeRun(text || '', cls === 'b' ? 'b' : '');
+        return `<w:p>${pPr}${contentRuns}</w:p>`;
     };
 
     let body = '';
     if (p.includeTitlePage !== false) {
-        body += '<w:p><w:pPr><w:spacing w:before="4000" w:after="0" w:line="240" w:lineRule="exact"/></w:pPr></w:p>';
-        if (p.title) body += `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="0" w:after="360" w:line="240" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="48"/><w:b/><w:u w:val="single"/></w:rPr><w:t xml:space="preserve">${x(p.title.toLocaleUpperCase('el-GR'))}</w:t></w:r></w:p>`;
-        if (p.subtitle) body += `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="0" w:after="560" w:line="240" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="26"/></w:rPr><w:t xml:space="preserve">${x(p.subtitle)}</w:t></w:r></w:p>`;
-        body += `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="0" w:after="200" w:line="240" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="24"/></w:rPr><w:t xml:space="preserve">${x(p.credit || 'Σενάριο')}</w:t></w:r></w:p>`;
-        if (p.author) body += `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="0" w:after="2400" w:line="240" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="26"/><w:b/></w:rPr><w:t xml:space="preserve">${x(p.author)}</w:t></w:r></w:p>`;
+        body += '<w:p><w:pPr><w:spacing w:before="3600" w:after="0" w:line="240" w:lineRule="exact"/></w:pPr></w:p>';
+        if (p.title) body += `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="0" w:after="360" w:line="240" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr><w:t xml:space="preserve">${x(p.title.toLocaleUpperCase('el-GR'))}</w:t></w:r></w:p>`;
+        if (p.subtitle) body += `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="0" w:after="360" w:line="240" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr><w:t xml:space="preserve">${x(p.subtitle)}</w:t></w:r></w:p>`;
+        if (p.credit) body += `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="0" w:after="240" w:line="240" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr><w:t xml:space="preserve">${x(p.credit)}</w:t></w:r></w:p>`;
+        if (p.author) body += `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="0" w:after="2400" w:line="240" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr><w:t xml:space="preserve">${x(p.author)}</w:t></w:r></w:p>`;
         if (p.contact) {
-            String(p.contact).split('\n').forEach(line => {
-                body += `<w:p><w:pPr><w:jc w:val="left"/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">${x(line)}</w:t></w:r></w:p>`;
+            String(p.contact).split(/\r?\n/).forEach(line => {
+                body += `<w:p><w:pPr><w:jc w:val="left"/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr><w:t xml:space="preserve">${x(line)}</w:t></w:r></w:p>`;
             });
         }
     }
@@ -2612,13 +2677,15 @@ function exportDocx() {
         });
     });
 
-    const O = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', M = 'application/vnd.openxmlformats-officedocument.wordprocessingml.';
+    const safeBody = body || '<w:p/>';
+    const [pgW, pgH] = paper().twips;
+
     download(fileName('.docx'), zip({
-        '[Content_Types].xml': `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-officedocument.package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="${M}document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${M}styles+xml"/></Types>`,
-        '_rels/.rels': `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="${O}/officeDocument" Target="word/document.xml"/></Relationships>`,
-        'word/_rels/document.xml.rels': `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="${O}/styles" Target="styles.xml"/></Relationships>`,
-        'word/styles.xml': `<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="exact"/></w:pPr></w:pPrDefault></w:docDefaults></w:styles>`,
-        'word/document.xml': `<w:document ${W}><w:body>${wordOrder(body)}<w:sectPr><w:pgSz w:w="${paper().twips[0]}" w:h="${paper().twips[1]}"/><w:pgMar w:top="720" w:right="1440" w:bottom="1080" w:left="2160" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`
+        '[Content_Types].xml': `${xmlDecl}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>`,
+        '_rels/.rels': `${xmlDecl}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`,
+        'word/_rels/document.xml.rels': `${xmlDecl}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
+        'word/styles.xml': `${xmlDecl}<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="exact"/></w:pPr></w:pPrDefault></w:docDefaults></w:styles>`,
+        'word/document.xml': `${xmlDecl}<w:document ${W} ${R}><w:body>${safeBody}<w:sectPr><w:pgSz w:w="${pgW}" w:h="${pgH}"/><w:pgMar w:top="720" w:right="1440" w:bottom="1440" w:left="2160" w:header="720" w:footer="720" w:gutter="0"/><w:cols w:space="720"/></w:sectPr></w:body></w:document>`
     }));
 }
 
@@ -2633,7 +2700,7 @@ function showSpecsModal() {
                 <button id="specs-x" class="px-2 py-0.5 rounded hover:bg-slate-100 dark:hover:bg-zinc-800">✕</button>
             </div>
             <div class="overflow-x-auto max-h-[65vh]">
-                <table class="w-full text-left text-xs border-collapse"><tbody><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Στοιχείο</td><td class="p-2 font-medium">PDF / Εκτύπωση και Word</td><td class="p-2 font-medium">.txt / .fountain</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Χαρτί</td><td class="p-2">US Letter 8.5×11 in ή A4 210×297 mm</td><td class="p-2">Χωρίς σελίδες</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Περιθώρια</td><td class="p-2">Αριστερά 1.5″ · δεξιά, πάνω, κάτω 1″</td><td class="p-2">—</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Γραμματοσειρά</td><td class="p-2">Courier 12pt, 6 γραμμές ανά ίντσα</td><td class="p-2">Απλό κείμενο</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Γραμμές ανά σελίδα</td><td class="p-2">Letter: έως 54 · A4: έως 58</td><td class="p-2">—</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Πλάτος δράσης και σκηνής</td><td class="p-2">Letter: 60 χαρ. · A4: 57 χαρ.</td><td class="p-2">60 χαρ. (.txt)</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Χαρακτήρας</td><td class="p-2">25 χαρ. εσοχή (4.0″ από την άκρη)</td><td class="p-2">25 κενά / @</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Παρενθετική</td><td class="p-2">15 χαρ. εσοχή (3.0″), πλάτος 15</td><td class="p-2">15 κενά / ( )</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Διάλογος</td><td class="p-2">10 χαρ. εσοχή (2.5″), πλάτος 35</td><td class="p-2">10 κενά / κάτω από τον χαρακτήρα</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Μετάβαση</td><td class="p-2">Δεξιά στοίχιση</td><td class="p-2">Δεξιά / &gt;</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Διπλός διάλογος</td><td class="p-2">Letter: 2×28 χαρ. · A4: 2×27 χαρ.</td><td class="p-2">Λίστα / ^</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Αλλαγή σελίδας</td><td class="p-2">Διάλογος: μεταφέρεται ολόκληρος ή κόβεται σε τέλος πρότασης με (ΠΕΡΙΣΣ.)/(ΣΥΝΕΧ.), κατ’ επιλογή. Δράση: μεταφέρεται ολόκληρη</td><td class="p-2">—</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Word</td><td class="p-2">Γραμμές με κενά, όχι στυλ σεναρίου</td><td class="p-2">—</td></tr></tbody></table>
+                <table class="w-full text-left text-xs border-collapse"><tbody><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Στοιχείο</td><td class="p-2 font-medium">PDF / Εκτύπωση και Word</td><td class="p-2 font-medium">.txt / .fountain</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Χαρτί</td><td class="p-2">US Letter 8.5×11 in ή A4 210×297 mm</td><td class="p-2">Χωρίς σελίδες</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Περιθώρια</td><td class="p-2">Αριστερά 1.5″ · δεξιά, πάνω, κάτω 1″</td><td class="p-2">—</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Γραμματοσειρά</td><td class="p-2">Courier 12pt, 6 γραμμές ανά ίντσα</td><td class="p-2">Απλό κείμενο</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Γραμμές ανά σελίδα</td><td class="p-2">Letter: έως 54 · A4: έως 58</td><td class="p-2">—</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Πλάτος δράσης και σκηνής</td><td class="p-2">Letter: 60 χαρ. · A4: 57 χαρ.</td><td class="p-2">60 χαρ. (.txt)</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Χαρακτήρας</td><td class="p-2">22 χαρ. εσοχή (3.7″ από την άκρη)</td><td class="p-2">22 κενά / @</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Παρενθετική</td><td class="p-2">15 χαρ. εσοχή (3.0″), πλάτος 15</td><td class="p-2">15 κενά / ( )</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Διάλογος</td><td class="p-2">10 χαρ. εσοχή (2.5″), πλάτος 35</td><td class="p-2">10 κενά / κάτω από τον χαρακτήρα</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Μετάβαση</td><td class="p-2">Δεξιά στοίχιση</td><td class="p-2">Δεξιά / &gt;</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Διπλός διάλογος</td><td class="p-2">Letter: 2×28 χαρ. · A4: 2×27 χαρ.</td><td class="p-2">Λίστα / ^</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Αλλαγή σελίδας</td><td class="p-2">Διάλογος: μεταφέρεται ολόκληρος ή κόβεται σε τέλος πρότασης με (ΠΕΡΙΣΣ.)/(ΣΥΝΕΧ.), κατ’ επιλογή. Δράση: μεταφέρεται ολόκληρη</td><td class="p-2">—</td></tr><tr class="border-b border-slate-200 dark:border-zinc-700"><td class="p-2 font-medium">Word</td><td class="p-2">Γραμμές με κενά, όχι στυλ σεναρίου</td><td class="p-2">—</td></tr></tbody></table>
             </div>
             <div class="mt-3 flex justify-end">
                 <button id="specs-close" class="px-3.5 py-1.5 rounded-lg bg-blue-600 text-white font-medium">Κλείσιμο</button>
@@ -2717,9 +2784,12 @@ renderActiveProject = () => {
 };
 document.addEventListener('click', e => { if (e.target.closest('#file-dropdown')) flush(); }, true);
 window.addEventListener('load', () => {
-    projects = projects.filter(p => !blank(p));
-    openIds = [];
-    newBlank();
+    if (!projects.length) {
+        newBlank();
+    } else if (!openIds.includes(activeProjectId)) {
+        openIds.push(activeProjectId);
+        renderTabs();
+    }
 });
 window.addEventListener('beforeunload', e => {
     flush();
@@ -3261,7 +3331,24 @@ refreshAllContinuationsAndStats = (...args) => {
     const view = $('editor-scroll-container'), top = view.scrollTop;
     paginateScreen(...args);
     view.scrollTop = top;
-    if (scriptPage.contains(document.activeElement)) document.activeElement.scrollIntoView({ block: 'nearest' });
+    if (scriptPage.contains(document.activeElement)) {
+        const act = document.activeElement.closest?.('[contenteditable="true"]');
+        if (act && act !== scriptPage) {
+            const sel = window.getSelection();
+            let off = null;
+            if (sel && sel.rangeCount && act.contains(sel.anchorNode)) {
+                const r = document.createRange();
+                r.selectNodeContents(act);
+                r.setEnd(sel.anchorNode, sel.anchorOffset);
+                off = r.toString().length;
+            }
+            act.normalize();
+            if (off !== null && typeof textPosition === 'function') {
+                try { sel.collapse(...textPosition(act, off)); } catch {}
+            }
+        }
+        document.activeElement.scrollIntoView({ block: 'nearest' });
+    }
 };
 })();
 </script>
@@ -3600,9 +3687,9 @@ refreshAllContinuationsAndStats = (...args) => {
     #script-page { width: var(--page-px, 816px); max-width: none; min-height: var(--page-ph, 1056px); padding: 96px 96px 96px 144px; font-size: 16px; line-height: 16px; }
     #script-page > .script-block, #script-page > .el-dual { box-sizing: border-box; width: var(--cols, 60ch); margin: 16px 0 0; padding: 0; line-height: 16px; min-height: 16px; }
     #script-page > :first-child { margin-top: 0; }
-    #script-page > .el-character { padding-left: 25ch; }
-    #script-page > .el-dialogue { margin-top: 0; padding-left: 10ch; width: 45ch; }
-    #script-page > .el-parenthetical { margin-top: 0; padding-left: 15ch; width: 30ch; }
+    #script-page > .el-character { padding-left: 22ch; }
+    #script-page > .el-dialogue { margin-top: 0; padding-left: 10ch; width: 45ch; overflow-wrap: normal; word-break: normal; }
+    #script-page > .el-parenthetical { margin-top: 0; padding-left: 15ch; width: 30ch; overflow-wrap: normal; word-break: normal; }
     #script-page > .el-dual { grid-template-columns: repeat(2, var(--dcol, 28ch)); gap: var(--dgap, 4ch); border: 0; }
     #script-page .el-dual [data-role] { margin: 0; padding: 0; line-height: 16px; font-size: 16px; }
 }
@@ -3660,13 +3747,9 @@ Who is shouting in my office?
 The clerk slides a ticket across the counter.
 
 !MONTAGE:
-
-!- Nora leaps the gate.
-
-!- The suitcase bursts open.
-
-!- A seagull steals one shoe.
-
+- Nora leaps the gate.
+- The suitcase bursts open.
+- A seagull steals one shoe.
 !END MONTAGE.
 
 A sign on the ramp reads: "NO RUNNING."
@@ -3740,13 +3823,9 @@ Contact: geia@example.gr
 Ο υπάλληλος σπρώχνει ένα εισιτήριο πάνω στον πάγκο.
 
 !MONTAGE:
-
-!- Η Ελένη πηδάει την μπάρα.
-
-!- Η βαλίτσα ανοίγει στη μέση.
-
-!- Ένας γλάρος τής κλέβει το ένα παπούτσι.
-
+- Η Ελένη πηδάει την μπάρα.
+- Η βαλίτσα ανοίγει στη μέση.
+- Ένας γλάρος τής κλέβει το ένα παπούτσι.
 !ΤΕΛΟΣ MONTAGE.
 
 Μια πινακίδα στον καταπέλτη γράφει: «ΜΗΝ ΤΡΕΧΕΤΕ».
