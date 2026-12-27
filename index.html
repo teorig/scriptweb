@@ -1052,8 +1052,8 @@
         function getBaseName(p) {
             const proj = p || projects.find(x => x.id === activeProjectId);
             const raw = (proj && (proj.fileName || proj.title)) ? String(proj.fileName || proj.title) : 'senario';
-            const stripped = raw.replace(/(\.(senario|fountain|txt|json|docx|pdf))+$/i, '').trim();
-            return (stripped || 'senario').replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, '_');
+            const stripped = raw.replace(/\.json$/i, '').replace(/\.senario([ _]*\(?\d+\)?)?$/i, '').replace(/(\.(senario|fountain|txt|json|docx|pdf))+$/i, '').trim();
+            return (stripped || 'senario').replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ');
         }
 
         function updateTabTitles() {
@@ -1184,28 +1184,21 @@
             scriptPage.style.minHeight = '';
             void scriptPage.offsetHeight;
 
-            const chainStart = i => {
-                let h = i;
-                while (h > 0 && ['dialogue', 'parenthetical'].includes(blocks[h].dataset.type) && ['character', 'dialogue', 'parenthetical'].includes(blocks[h - 1].dataset.type)) h--;
-                while (h > 0 && ['scene', 'shot', 'act'].includes(blocks[h - 1].dataset.type)) h--;
-                return h;
-            };
-            blocks.forEach((b, i) => {
-                const top = b.offsetTop, height = b.offsetHeight, bottom = top + height;
-                const pageIdx = Math.floor(top / PAGE_HEIGHT);
-                const pageBottomLimit = (pageIdx + 1) * PAGE_HEIGHT - PAGE_PAD_BOTTOM;
-                if (bottom > pageBottomLimit && height < PAGE_HEIGHT - PAGE_PAD_TOP - PAGE_PAD_BOTTOM) {
-                    let head = blocks[chainStart(i)];
-                    if (bottom - head.offsetTop > PAGE_HEIGHT - 220) head = b;
-                    if (head.dataset.pagePushed) return;
-                    const push = Math.max(0, (pageIdx + 1) * PAGE_HEIGHT + PAGE_PAD_TOP + 36 - head.offsetTop);
-                    head.style.marginTop = `${(parseFloat(getComputedStyle(head).marginTop) || 0) + push}px`;
-                    head.dataset.pagePushed = '1';
-                    void scriptPage.offsetHeight;
-                }
+            // Οι σελίδες χωρίζονται εκεί που θα χωριστούν στο PDF/Word, σε κάθε συσκευή
+            paginate();
+            let lastBreak = 0;
+            const breaks = [];
+            [...new Set(paginate.breaks)].forEach(head => {
+                if (!head || head === blocks[0]) return;
+                const own = parseFloat(getComputedStyle(head).marginTop) || 0;
+                const natural = head.offsetTop;
+                const target = Math.max(natural + 140, lastBreak + PAGE_HEIGHT + PAGE_PAD_TOP + 36);
+                head.style.marginTop = `${own + target - natural}px`;
+                head.dataset.pagePushed = '1';
+                lastBreak = head.offsetTop - 70;
+                breaks.push({ y: lastBreak, first: head });
             });
 
-            const pages = Math.max(1, Math.ceil(scriptPage.scrollHeight / PAGE_HEIGHT));
             schedulePageCount();
             document.getElementById('stat-scenes').textContent = sceneCount;
             document.getElementById('stat-words').textContent = totalWords;
@@ -1219,22 +1212,22 @@
             document.getElementById('stat-ratio-label').textContent = `${dPct}% / ${aPct}%`;
 
             pageOverlay.innerHTML = '';
-            scriptPage.style.minHeight = `${pages * PAGE_HEIGHT}px`; // και η τελευταία σελίδα ολόκληρη
-            for (let p = 2; p <= pages; p++) {
-                const breakY = (p - 1) * PAGE_HEIGHT;
+            scriptPage.style.minHeight = `${lastBreak + PAGE_HEIGHT}px`; // και η τελευταία σελίδα ολόκληρη
+            breaks.forEach(({ y: breakY, first }, n) => {
+                const p = n + 2;
                 const divider = document.createElement('div');
                 divider.className = 'page-break-divider'; divider.style.top = `${breakY}px`;
                 pageOverlay.appendChild(divider);
                 const numEl = document.createElement('div');
                 numEl.className = 'page-number-marker'; numEl.style.top = `${breakY + 24}px`; numEl.textContent = `${p}.`;
                 pageOverlay.appendChild(numEl);
-                const first = blocks.find(b => b.offsetTop >= breakY);
                 if (settings.pageCont && first && !['scene', 'act'].includes(first.dataset.type)) {
                     [['page-cont-bottom', breakY - 40, lbl.continuedBottom], ['page-cont-top', breakY + 48, `${lbl.continuedTop} (${p})`]].forEach(([cls, y, text]) => {
                         const el = document.createElement('div'); el.className = cls; el.style.top = `${y}px`; el.textContent = text; pageOverlay.appendChild(el);
                     });
                 }
-            }
+            });
+
             syncCoverPreview();
         }
 
@@ -1831,13 +1824,13 @@
                     speech = null;
                     const col = s => { const get = r => (b.querySelector(`[data-role="${s}${r}"]`)?.textContent || '').trim(); return [...wrap(up(get('Char')), 28), ...wrap(get('Paren'), 28), ...wrap(get('Text'), 28)]; };
                     const l = col('left'), r = col('right');
-                    units.push({ type, gap: 1, lines: Array.from({ length: Math.max(l.length, r.length) }, (_, i) => ({ t: (l[i] || '').padEnd(32) + (r[i] || '') })) });
+                    units.push({ el: b, type, gap: 1, lines: Array.from({ length: Math.max(l.length, r.length) }, (_, i) => ({ t: (l[i] || '').padEnd(32) + (r[i] || '') })) });
                     return;
                 }
                 if (!t) return;
                 if (type === 'character') {
                     const name = up(t) + (b.dataset.autoContd ? ' ' + b.dataset.autoContd : '');
-                    speech = { type: 'speech', gap: 1, name: up(t).replace(/\s*\(.*$/, ''), head: pad([name], 22), body: [] };
+                    speech = { el: b, type: 'speech', gap: 1, name: up(t).replace(/\s*\(.*$/, ''), head: pad([name], 22), body: [] };
                     units.push(speech);
                 } else if ((type === 'dialogue' || type === 'parenthetical') && speech) {
                     if (type === 'parenthetical') speech.body.push({ paren: t });
@@ -1858,15 +1851,18 @@
                         }
                         lines = pad(wrap(type === 'scene' || type === 'shot' ? up(lineText) : lineText, 60), 0, type === 'scene' || type === 'shot' ? 'b' : '');
                     }
-                    units.push({ type, gap: 1, lines, text: t });
+                    units.push({ el: b, type, gap: 1, lines, text: t });
                 }
             });
             const speechLines = parts => { const out = []; let buf = ''; const flush = () => { if (buf) out.push(...pad(wrap(buf, 35), 10)); buf = ''; }; parts.forEach(p => { if (p.say) buf += p.say; else { flush(); out.push(...pad(wrap(p.paren, 26), 16)); } }); flush(); return out; };
             units.forEach(u => { if (u.type === 'speech') u.lines = [...u.head, ...speechLines(u.body)]; });
             const pages = [[]], cur = () => pages[pages.length - 1];
-            const newPage = (midScene) => { const cont = midScene && settings.pageCont; if (cont) cur().push({ t: '' }, { t: lbl.continuedBottom.padStart(60) }); pages.push([]); if (cont) cur().push({ t: lbl.continuedTop }, { t: '' }); };
+            paginate.breaks = [];
+            let unitEl = null;
+            const newPage = (midScene) => { paginate.breaks.push(unitEl); const cont = midScene && settings.pageCont; if (cont) cur().push({ t: '' }, { t: lbl.continuedBottom.padStart(60) }); pages.push([]); if (cont) cur().push({ t: lbl.continuedTop }, { t: '' }); };
             for (let i = 0; i < units.length; i++) {
                 const u = units[i], gap = cur().length ? u.gap : 0, room = PRINT_LINES - cur().length - gap;
+                unitEl = u.el;
                 const keep = ['scene', 'shot', 'act'].includes(u.type) && units[i + 1] ? Math.min(units[i + 1].lines.length, 3) + 1 : 0;
                 if (u.lines.length + keep <= room) { if (gap) cur().push({ t: '' }); cur().push(...u.lines); continue; }
                 if (u.type === 'speech') {
@@ -2358,7 +2354,7 @@ async function saveFile(forceSaveAs = false) {
             if (!h) {
                 h = await window.showSaveFilePicker({
                     suggestedName: fileName('.senario'),
-                    types: [{ description: 'Σενάριο (.senario)', accept: { 'application/json': ['.senario'] } }]
+                    types: [{ description: 'Σενάριο (.senario)', accept: { 'application/octet-stream': ['.senario'] } }]
                 });
             }
             await writeProjectToHandle(p, h);
@@ -2374,18 +2370,27 @@ async function saveFile(forceSaveAs = false) {
         }
     }
 
-    const suggested = (p.fileName || fileName('.senario')).replace(/\.(senario|fountain|txt)$/i, '') + '.senario';
+    const suggested = fileName('.senario');
     const chosen = forceSaveAs ? window.prompt('Όνομα αρχείου για αποθήκευση (στο φάκελο Λήψεων):', suggested) : suggested;
     if (!chosen) return false;
     const cleanName = chosen.trim().replace(/[\\/:*?"<>|]+/g, '') || 'senario.senario';
     const finalName = /\.senario$/i.test(cleanName) ? cleanName : `${cleanName}.senario`;
 
     p.fileName = finalName;
-    download(finalName, new Blob([payload], { type: 'application/json' }));
+    // iPhone/iPad: το μενού κοινοποίησης → «Αποθήκευση στα Αρχεία» επιτρέπει «Αντικατάσταση»
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    const file = new File([payload], finalName, { type: 'application/octet-stream' });
+    let shared = false;
+    if (isIOS && navigator.canShare?.({ files: [file] })) {
+        try { await navigator.share({ files: [file] }); shared = true; }
+        catch (err) { if (err.name === 'AbortError') { p.savedSig = before; return false; } }
+    }
+    // octet-stream: αλλιώς το κινητό προσθέτει .json στο όνομα
+    if (!shared) download(finalName, file);
     await recordRecentFile(p, null);
     p.savedSig = sig(p);
     saveProjectsNow(); renderTabs(); updateTabTitles();
-    showToast(isSafariLike ? `Safari: κατέβηκε το ${finalName} στις Λήψεις.` : `Αποθηκεύτηκε στις Λήψεις: ${finalName}`);
+    showToast(shared ? `Αποθηκεύτηκε: ${finalName}` : `Κατέβηκε στις Λήψεις: ${finalName}`);
     return true;
 }
 
@@ -2418,7 +2423,7 @@ async function openSenarioFile(fileOrHandle) {
     } catch { showToast('Το αρχείο δεν είναι έγκυρο σενάριο.'); }
 }
 
-const picker = Object.assign(document.createElement('input'), { type: 'file', accept: '.senario,.json' });
+const picker = Object.assign(document.createElement('input'), { type: 'file', accept: /iPad|iPhone|iPod/.test(navigator.userAgent) ? '' : '.senario,.json' });
 picker.onchange = async () => { if (picker.files[0]) await openSenarioFile(picker.files[0]); picker.value = ''; };
 
 async function openFileDialog() {
