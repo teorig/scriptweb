@@ -1392,7 +1392,7 @@
                 btn.className = `w-full text-left px-3 py-2 flex items-center justify-between gap-2 transition ${selected ? 'bg-blue-600 text-white' : 'text-slate-800 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800'}`;
                 const badgeCls = selected ? 'bg-white/20 text-white' : item.rank === 1 ? 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300' : 'bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400';
                 btn.innerHTML = `<span class="font-mono font-semibold truncate">${item.label}</span>${item.badge ? `<span class="text-[10px] px-1.5 py-0.5 rounded font-medium shrink-0 ${badgeCls}">${item.badge}</span>` : ''}`;
-                btn.addEventListener('mousedown', (e) => { e.preventDefault(); applyAutocomplete(item, acMode === 'character' ? 'dialogue' : 'stay'); });
+                const pickAc = (e) => { e.preventDefault(); applyAutocomplete(item, acMode === 'character' ? 'dialogue' : 'stay'); }; btn.addEventListener('pointerdown', pickAc); btn.addEventListener('mousedown', pickAc);
                 acList.appendChild(btn);
             });
             const el = acList.children[acIndex]; if (el) el.scrollIntoView({ block: 'nearest' });
@@ -2080,7 +2080,7 @@
 
 
         function parseFountainText(text, fileNameStr) {
-            const rawLines = String(text || '').replace(/^\uFEFF/, '').replace(/\/\*[\s\S]*?\*\//g, '').split(/\r?\n/);
+            const rawLines = String(text || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/\u00A0/g, ' ').normalize('NFC').replace(/\/\*[\s\S]*?\*\//g, '').split('\n');
             let numbered = false;
             const sceneText = s => s.replace(/\s*#[^#]+#\s*$/, () => { numbered = true; return ''; }).trim();
             let title = '', subtitle = '', credit = 'Σενάριο', author = '', contact = '';
@@ -2315,7 +2315,7 @@ const caret = el => {
 const setCaret = (el, n) => { el.normalize(); el.focus(); if (!el.firstChild) return; getSelection().collapse(el.firstChild, Math.min(n, el.firstChild.length)); };
 
 document.addEventListener('keydown', e => {
-    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS') { e.preventDefault(); e.shiftKey ? saveFile(true) : saveFile(false); return; }
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS') { e.preventDefault(); e.shiftKey ? openSaveAsModal() : saveFile(false); return; }
     // Κενή παρενθετική: Backspace/Delete σβήνει και τις δύο παρενθέσεις μαζί
     if ((e.key === 'Backspace' || e.key === 'Delete') && !e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey) {
         const f = e.target.closest?.('#script-page > .script-block[data-type="parenthetical"], #script-page [data-role$="Paren"]');
@@ -2547,8 +2547,14 @@ async function openSenarioFile(fileOrHandle) {
     } catch { showToast('Το αρχείο δεν είναι έγκυρο σενάριο.'); }
 }
 
-const picker = Object.assign(document.createElement('input'), { type: 'file', accept: /iPad|iPhone|iPod/.test(navigator.userAgent) ? '' : '.senario,.json' });
-picker.onchange = async () => { if (picker.files[0]) await openSenarioFile(picker.files[0]); picker.value = ''; };
+const picker = Object.assign(document.createElement('input'), { type: 'file', accept: /iPad|iPhone|iPod/.test(navigator.userAgent) ? '' : '.senario,.json,.fountain,.txt' });
+picker.onchange = async () => {
+    const f = picker.files[0];
+    picker.value = '';
+    if (!f) return;
+    if (/\.(fountain|txt)$/i.test(f.name)) await openFountainFile(f);
+    else await openSenarioFile(f);
+};
 
 async function openFileDialog() {
     if (window.showOpenFilePicker && window.isSecureContext && !isSafariLike) {
@@ -2692,6 +2698,57 @@ function exportDocx() {
 const dlg = document.createElement('dialog');
 dlg.className = 'rounded-xl p-4 text-xs bg-white dark:bg-zinc-900 text-slate-900 dark:text-zinc-100';
 document.body.appendChild(dlg);
+async function openSaveAsModal() {
+    const p = current(); if (!p) return;
+    const base = getBaseName(p);
+    dlg.innerHTML = `
+        <form method="dialog" class="w-[90vw] max-w-sm space-y-3 text-xs">
+            <div class="flex items-center justify-between border-b border-slate-200 dark:border-zinc-700 pb-2">
+                <h3 class="text-sm font-bold">Αποθήκευση ως...</h3>
+                <button type="button" id="sa-close" class="px-2 py-0.5 rounded hover:bg-slate-100 dark:hover:bg-zinc-800">✕</button>
+            </div>
+            <label class="block space-y-1">
+                <span class="font-medium">Όνομα αρχείου</span>
+                <input id="sa-name" type="text" value="${base.replace(/"/g, '&quot;')}" class="w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-500">
+            </label>
+            <label class="block space-y-1">
+                <span class="font-medium">Τύπος αρχείου</span>
+                <select id="sa-format" class="w-full rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer">
+                    <option value=".senario">Σενάριο (.senario)</option>
+                    <option value=".docx">Word (.docx)</option>
+                    <option value=".pdf">PDF / Εκτύπωση (.pdf)</option>
+                    <option value=".fountain">Fountain (.fountain)</option>
+                    <option value=".txt">Απλό κείμενο (.txt)</option>
+                </select>
+            </label>
+            <p class="text-[11px] opacity-70">Σε Chrome / Edge θα ανοίξει παράθυρο για να επιλέξετε φάκελο. Σε Safari / κινητά γίνεται λήψη στις Λήψεις.</p>
+            <div class="flex justify-end gap-2 pt-1">
+                <button type="button" id="sa-cancel" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-zinc-700">Άκυρο</button>
+                <button type="button" id="sa-ok" class="px-3.5 py-1.5 rounded-lg bg-blue-600 text-white font-medium">Αποθήκευση</button>
+            </div>
+        </form>
+    `;
+    const close = () => dlg.close();
+    dlg.querySelector('#sa-close').onclick = close;
+    dlg.querySelector('#sa-cancel').onclick = close;
+    dlg.querySelector('#sa-ok').onclick = async () => {
+        const raw = dlg.querySelector('#sa-name').value.trim();
+        const ext = dlg.querySelector('#sa-format').value;
+        const clean = raw.replace(/[\\/:*?"<>|]+/g, '').replace(/(\.(senario|fountain|txt|json|docx|pdf))+$/i, '').trim() || base;
+        close();
+        p.title = clean;
+        p.fileName = clean + '.senario';
+        saveProjectsNow(); renderTabs(); syncCoverPreview();
+        if (ext === '.senario') await saveFile(true);
+        else if (ext === '.docx') exportDocx();
+        else if (ext === '.fountain') exportFountain();
+        else if (ext === '.txt') exportTxt();
+        else if (ext === '.pdf') prepareAndPrint();
+    };
+    dlg.showModal();
+    setTimeout(() => { const inp = dlg.querySelector('#sa-name'); if (inp) { inp.focus(); inp.select(); } }, 30);
+}
+
 function showSpecsModal() {
     dlg.innerHTML = `
         <div class="w-[90vw] max-w-4xl">
@@ -2782,7 +2839,7 @@ renderActiveProject = () => {
     if (!openIds.includes(activeProjectId)) openIds.push(activeProjectId);
     renderTabs();
 };
-document.addEventListener('click', e => { if (e.target.closest('#file-dropdown')) flush(); }, true);
+document.addEventListener('click', e => { const btn = e.target.closest('#file-dropdown button'); if (btn && !btn.closest('#recent-files-list')) flush(); }, true);
 window.addEventListener('load', () => {
     if (!projects.length) {
         newBlank();
@@ -3010,10 +3067,9 @@ fileDropdown.className = 'hidden absolute left-0 mt-1.5 w-60 bg-white dark:bg-zi
 
 [
     ['Νέο σενάριο', newBlank],
-    ['Άνοιγμα (.senario)', openFileDialog],
-    ['Άνοιγμα / Εισαγωγή (.fountain / .txt)', () => document.getElementById('import-file-input').click()],
+    ['Άνοιγμα (.senario / .fountain / .txt)', openFileDialog],
     ['Αποθήκευση (Ctrl+S)', () => saveFile(false)],
-    ['Αποθήκευση ως... (Ctrl+Shift+S)', () => saveFile(true)],
+    ['Αποθήκευση ως... (Ctrl+Shift+S)', openSaveAsModal],
     ['Άνοιγμα από Google Drive', openFromGoogleDrive],
     ['Αποθήκευση στο Google Drive', saveToGoogleDrive],
     ['Ρύθμιση Google Drive (Client ID)', configureGdriveClientId],
@@ -3022,11 +3078,13 @@ fileDropdown.className = 'hidden absolute left-0 mt-1.5 w-60 bg-white dark:bg-zi
         const curr = current(); if (!curr) return;
         openModal({
             title: 'Μετονομασία Σεναρίου',
-            inputValue: curr.title,
+            inputValue: getBaseName(curr),
             onOk: (val) => {
-                if (!val.trim()) return;
-                curr.title = val.trim();
-                window.__onRenameProject(curr);
+                const clean = String(val || '').trim().replace(/(\.(senario|fountain|txt|json|docx|pdf))+$/i, '');
+                if (!clean) return;
+                curr.title = clean;
+                curr.fileName = clean + '.senario';
+                if (typeof handles !== 'undefined') delete handles[curr.id];
                 saveProjectsNow();
                 renderTabs();
                 syncCoverPreview();
@@ -3034,13 +3092,8 @@ fileDropdown.className = 'hidden absolute left-0 mt-1.5 w-60 bg-white dark:bg-zi
         });
     }],
     'sep',
-    ['Δείγμα σεναρίου (Ελληνικά)', () => openSample('el')],
-    ['Sample script (English)', () => openSample('en')],
-    'sep',
-    ['Εξαγωγή Word (.docx)', exportDocx],
-    ['Εξαγωγή PDF / Εκτύπωση', prepareAndPrint],
-    ['Εξαγωγή .fountain', () => exportFountain()],
-    ['Εξαγωγή .txt', () => exportTxt()],
+
+    ['Εκτύπωση / PDF', prepareAndPrint],
     'sep',
     ['Ρύθμιση Enter / Tab', keySettings],
     ['Προδιαγραφές / Διαστάσεις', showSpecsModal]
@@ -3633,15 +3686,22 @@ refreshAllContinuationsAndStats = (...args) => {
 
     // Παρατεταμένο πάτημα: η σελίδα γίνεται ενιαίο κείμενο πριν ανοίξει η επιλογή του κινητού,
     // ώστε τα handles να περνούν από γραμμή σε γραμμή
-    let timer, x = 0, y = 0, down = false;
-    const release = () => { if (!down && sel().isCollapsed && page.getAttribute('contenteditable') === 'true') {
+    let timer, releaseTimer, x = 0, y = 0, down = false;
+    const release = () => {
+        if (down || !sel().isCollapsed || page.getAttribute('contenteditable') !== 'true') return;
+        if (document.activeElement && document.activeElement.closest('#autocomplete-dropdown, dialog')) return;
         const node = sel().focusNode, off = sel().focusOffset;
         page.removeAttribute('contenteditable');
         const field = (node?.nodeType === 1 ? node : node?.parentElement)?.closest('.script-block, [data-role]');
-        if (field) { field.focus({ preventScroll: true }); sel().collapse(node, off); }
-    } };
+        if (field && field.isConnected) {
+            field.focus({ preventScroll: true });
+            try { sel().collapse(node, off); } catch {}
+        }
+    };
+    const scheduleRelease = (delay = 320) => { clearTimeout(releaseTimer); releaseTimer = setTimeout(release, delay); };
     main.addEventListener('touchstart', e => {
-        down = true; x = e.touches[0].clientX; y = e.touches[0].clientY; clearTimeout(timer);
+        down = true; x = e.touches[0].clientX; y = e.touches[0].clientY;
+        clearTimeout(timer); clearTimeout(releaseTimer);
         if (page.contains(e.target) && e.touches.length === 1) timer = setTimeout(() => page.setAttribute('contenteditable', 'true'), 300);
     }, { passive: true });
     main.addEventListener('touchmove', e => {
@@ -3649,8 +3709,8 @@ refreshAllContinuationsAndStats = (...args) => {
         clearTimeout(timer);
         if (sel().isCollapsed) writing(false); // σκρολ: επιστρέφουν τα μενού
     }, { passive: true });
-    ['touchend', 'touchcancel'].forEach(t => main.addEventListener(t, () => { down = false; clearTimeout(timer); setTimeout(release, 250); }, { passive: true }));
-    document.addEventListener('selectionchange', () => setTimeout(release, 250));
+    ['touchend', 'touchcancel'].forEach(t => main.addEventListener(t, () => { down = false; clearTimeout(timer); scheduleRelease(320); }, { passive: true }));
+    document.addEventListener('selectionchange', () => { if (!down && sel().isCollapsed) scheduleRelease(450); });
     // πληκτρολόγηση σε επιλογή μέσα σε μία γραμμή, όσο η σελίδα είναι ενιαία
     page.addEventListener('input', e => { if (e.target === page) { refreshAllContinuationsAndStats(); scheduleSave(); scheduleHistory(); } });
 })();
@@ -3772,8 +3832,7 @@ Never.
 
 > FADE OUT.
 
-> THE END <
-`],
+> THE END <`],
 el: ['Δείγμα Σεναρίου', `Title: ΤΟ ΤΕΛΕΥΤΑΙΟ ΠΛΟΙΟ
 Credit: Σενάριο
 Author: ScriptWeb
@@ -3848,8 +3907,7 @@ Contact: geia@example.gr
 
 > FADE OUT.
 
-> ΤΕΛΟΣ <
-`]
+> ΤΕΛΟΣ <`]
 };
 const openSample = lang => openFountainFile(new File([SAMPLES[lang][1]], `${SAMPLES[lang][0]}.fountain`));
 </script>
